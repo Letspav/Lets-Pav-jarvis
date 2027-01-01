@@ -29,6 +29,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
@@ -40,25 +43,16 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         speechEngine = TextToSpeech(this, this)
-
-        setContent {
-            JarvisScreen(
-                onSpeak = { speak(it) }
-            )
-        }
+        setContent { JarvisScreen(onSpeak = { speak(it) }) }
     }
 
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) {
-            speechEngine?.language = Locale("ru", "RU")
-        }
+        if (ttsReady) speechEngine?.language = Locale("ru", "RU")
     }
 
     private fun speak(text: String) {
-        if (ttsReady) {
-            speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
-        }
+        if (ttsReady) speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
     }
 
     override fun onDestroy() {
@@ -75,7 +69,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                "Привет! Я LET'S PAV JARVIS. Пока я работаю в тестовом локальном режиме. Напиши сообщение или нажми «Голос».",
+                "Привет! Я LET'S PAV JARVIS. Уже умею отвечать на простые офлайн-команды, считать, сообщать дату и время. Скажи команду голосом или напиши её.",
                 false
             )
         )
@@ -88,7 +82,10 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
             val recognized = result.data
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
-            if (!recognized.isNullOrBlank()) input = recognized
+            if (!recognized.isNullOrBlank()) {
+                handleQuestion(recognized, messages, onSpeak)
+                input = ""
+            }
         }
     }
 
@@ -99,10 +96,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("LET'S PAV JARVIS", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Голосовой помощник · прототип 0.1.0",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                Text("Голосовой помощник · версия 0.2.0 · офлайн-команды", style = MaterialTheme.typography.bodyMedium)
 
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -112,11 +106,8 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
-                            color = if (message.fromUser) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceVariant
-                            }
+                            color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant
                         ) {
                             Text(
                                 text = message.text,
@@ -143,10 +134,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     Button(
                         onClick = {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(
-                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                )
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
                                 putExtra(RecognizerIntent.EXTRA_PROMPT, "Говори, я слушаю")
                             }
@@ -157,30 +145,23 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Голос")
-                    }
+                    ) { Text("Голос") }
 
                     Button(
                         onClick = {
                             val question = input.trim()
                             if (question.isNotEmpty()) {
-                                messages.add(ChatMessage(question, true))
-                                val answer = localReply(question)
-                                messages.add(ChatMessage(answer, false))
-                                onSpeak(answer)
+                                handleQuestion(question, messages, onSpeak)
                                 input = ""
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Text("Отправить")
-                    }
+                    ) { Text("Отправить") }
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    "Сейчас ответы локальные. Подключение ИИ и управление телефоном добавим отдельными безопасными этапами.",
+                    "Базовые команды работают без интернета. Полноценный ИИ пока не подключён.",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -188,16 +169,55 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     }
 }
 
+private fun handleQuestion(question: String, messages: MutableList<ChatMessage>, onSpeak: (String) -> Unit) {
+    messages.add(ChatMessage(question, true))
+    val answer = localReply(question)
+    messages.add(ChatMessage(answer, false))
+    onSpeak(answer)
+}
+
 private fun localReply(question: String): String {
-    val normalized = question.lowercase(Locale.ROOT)
+    val normalized = question.lowercase(Locale.ROOT).trim()
+    val nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
+    val today = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru")))
+
+    calculate(normalized)?.let { return it }
+
     return when {
+        "который час" in normalized || "сколько времени" in normalized || normalized == "время" ->
+            "Сейчас $nowTime."
+        "какое сегодня число" in normalized || "какая сегодня дата" in normalized ||
+            normalized == "дата" || "сегодняшняя дата" in normalized ->
+            "Сегодня $today."
         "привет" in normalized || "здравствуй" in normalized ->
-            "Привет! Я на связи. Пока это тестовый режим без подключения к облачному ИИ."
+            "Привет! Я на связи. Могу сообщить дату и время, решить простой пример и рассказать о своих командах."
         "как дела" in normalized ->
-            "Работаю штатно. Мой мозг пока учебный, но интерфейс уже ожил."
-        "помощь" in normalized || "что умеешь" in normalized ->
-            "Сейчас я принимаю текст и голосовой ввод, а ответы могу озвучивать. Следующий этап — подключение интеллектуального движка."
+            "Работаю штатно. Офлайн-команды готовы. Полноценный ИИ пока не подключён."
+        "помощь" in normalized || "что умеешь" in normalized || "какие команды" in normalized ->
+            "Пока я умею сообщать время и дату, считать простые примеры, принимать голосовой ввод и озвучивать ответы. Например, скажи: 125 умножить на 8."
         else ->
-            "Команду получил: «$question». Пока я умею принимать и озвучивать сообщения. Для полноценного ответа позже подключим выбранную модель."
+            "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и простые вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель."
     }
+}
+
+private fun calculate(question: String): String? {
+    val expression = Regex("""^(-?\d+(?:[.,]\d+)?)\s*([+*/×хx-])\s*(-?\d+(?:[.,]\d+)?)$""")
+    val match = expression.matchEntire(question) ?: return null
+    val left = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+    val operator = match.groupValues[2]
+    val right = match.groupValues[3].replace(',', '.').toDoubleOrNull() ?: return null
+
+    val result = when (operator) {
+        "+" -> left + right
+        "-" -> left - right
+        "*", "×", "х", "x" -> left * right
+        "/" -> {
+            if (right == 0.0) return "На ноль делить нельзя."
+            left / right
+        }
+        else -> return null
+    }
+
+    val formatted = String.format(Locale.US, "%.4f", result).trimEnd('0').trimEnd('.')
+    return "Получилось: $formatted."
 }
