@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <mutex>
 #include <string>
-#include <unistd.h>
+#include <vector>
 
 #include "llama.h"
 
@@ -36,6 +36,47 @@ void release_locked() {
         llama_backend_free();
         backend_initialized = false;
     }
+}
+
+bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt, std::vector<llama_token> & tokens) {
+    const int32_t required = llama_tokenize(vocab, prompt.c_str(),
+            static_cast<int32_t>(prompt.size()), nullptr, 0, true, false);
+    if (required >= 0) return false;
+    const int32_t capacity = -required;
+    if (capacity <= 0 || capacity > static_cast<int32_t>(CONTEXT_LIMIT)) return false;
+    tokens.resize(static_cast<size_t>(capacity));
+    const int32_t count = llama_tokenize(vocab, prompt.c_str(),
+            static_cast<int32_t>(prompt.size()), tokens.data(), capacity, true, false);
+    if (count <= 0) return false;
+    tokens.resize(static_cast<size_t>(count));
+    return true;
+}
+
+bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens) {
+    llama_batch_ext * batch = llama_batch_ext_init(ctx);
+    if (batch == nullptr) return false;
+
+    bool success = true;
+    for (size_t offset = 0; offset < tokens.size() && success; offset += BATCH_LIMIT) {
+        llama_batch_ext_clear(batch);
+        const size_t end = std::min(tokens.size(), offset + BATCH_LIMIT);
+        for (size_t i = offset; i < end; ++i) {
+            const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[i]);
+            if (index < 0) { success = false; break; }
+            const llama_pos position = static_cast<llama_pos>(i);
+            if (!llama_batch_ext_set_pos(batch, index, &position)) { success = false; break; }
+            if (i + 1 == tokens.size() && !llama_batch_ext_set_output_logits(batch, index, true)) {
+                success = false;
+                break;
+            }
+        }
+        if (success && llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            success = false;
+        }
+    }
+
+    llama_batch_ext_free(batch);
+    return success;
 }
 } // namespace
 
@@ -70,7 +111,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
     }
 
     llama_context_params context_params = llama_context_default_params();
-    const uint32_t trained_context = llama_model_n_ctx_train(model);
+    const uint32_t trained_context = static_cast<uint32_t>(llama_model_n_ctx_train(model));
     context_params.n_ctx = std::min(CONTEXT_LIMIT, trained_context);
     context_params.n_batch = BATCH_LIMIT;
     context_params.n_ubatch = BATCH_LIMIT;
@@ -86,6 +127,85 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
 
     log_info("Model and low-memory context loaded.");
     return 0;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text, jint requested_tokens) {
+    if (prompt_text == nullptr) return nullptr;
+    const char * chars = env->GetStringUTFChars(prompt_text, nullptr);
+    if (chars == nullptr) return nullptr;
+    const std::string prompt(chars);
+    env->ReleaseStringUTFChars(prompt_text, chars);
+
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    if (model == nullptr || context == nullptr || prompt.empty()) return nullptr;
+
+    const llama_vocab * vocab = llama_model_get_vocab(model);
+    std::vector<llama_token> prompt_tokens;
+    if (!tokenize_prompt(vocab, prompt, prompt_tokens)) {
+        log_info("Prompt tokenization failed or exceeded context limit.");
+        return nullptr;
+    }
+
+    const uint32_t context_size = std::min(CONTEXT_LIMIT,
+            static_cast<uint32_t>(llama_model_n_ctx_train(model)));
+    const int32_t max_tokens = std::clamp(requested_tokens, 1, 256);
+    if (prompt_tokens.size() + static_cast<size_t>(max_tokens) > context_size) {
+        log_info("Prompt leaves insufficient room for generation.");
+        return nullptr;
+    }
+
+    llama_memory_clear(llama_get_memory(context), true);
+    if (!process_prompt(context, prompt_tokens)) {
+        log_info("Prompt evaluation failed.");
+        return nullptr;
+    }
+
+    llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    if (sampler == nullptr) return nullptr;
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.70f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
+    llama_batch_ext * batch = llama_batch_ext_init(context);
+    if (batch == nullptr) {
+        llama_sampler_free(sampler);
+        return nullptr;
+    }
+
+    std::string output;
+    bool success = true;
+    for (int32_t generated = 0; generated < max_tokens; ++generated) {
+        const llama_token token = llama_sampler_sample(sampler, context, -1);
+        if (llama_vocab_is_eog(vocab, token)) break;
+
+        char piece[256];
+        const int32_t piece_size = llama_token_to_piece(vocab, token, piece,
+                static_cast<int32_t>(sizeof(piece)), 0, false);
+        if (piece_size < 0) {
+            success = false;
+            break;
+        }
+        output.append(piece, static_cast<size_t>(piece_size));
+
+        llama_batch_ext_clear(batch);
+        const int32_t index = llama_batch_ext_add_token(batch, 0, token);
+        if (index < 0) { success = false; break; }
+        const llama_pos position = static_cast<llama_pos>(prompt_tokens.size() + generated);
+        if (!llama_batch_ext_set_pos(batch, index, &position) ||
+                !llama_batch_ext_set_output_logits(batch, index, true) ||
+                llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            success = false;
+            break;
+        }
+    }
+
+    llama_batch_ext_free(batch);
+    llama_sampler_free(sampler);
+    if (!success || output.empty()) return nullptr;
+    return env->NewStringUTF(output.c_str());
 }
 
 extern "C"
