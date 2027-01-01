@@ -63,7 +63,8 @@ jobs:
 
       - name: Verify JNI exports and native dependencies
         run: |
-          LLVM_BIN="$ANDROID_HOME/ndk/29.0.13113456/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          NDK="$ANDROID_HOME/ndk/29.0.13113456"
+          LLVM_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           JNI_LIB="build-android-jni/bin/libjarvis-llama.so"
           test -s "$JNI_LIB"
           for symbol in \
