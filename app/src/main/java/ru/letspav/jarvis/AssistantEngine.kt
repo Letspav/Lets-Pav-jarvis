@@ -72,11 +72,11 @@ internal class LocalAssistantEngine : AssistantEngine {
                 append("Если не знаешь ответа, честно скажи об этом.\n<|im_end|>\n")
                 conversation.forEach { turn ->
                     val role = if (turn.role == ConversationRole.USER) "user" else "assistant"
-                    append("<|im_start|>").append(role).append("\\n")
-                    append(turn.content).append("\\n<|im_end|>\\n")
+                    append("<|im_start|>").append(role).append("\n")
+                    append(turn.content).append("\n<|im_end|>\n")
                 }
-                append("<|im_start|>user\\n").append(question)
-                append("\\n<|im_end|>\\n<|im_start|>assistant\\n")
+                append("<|im_start|>user\n").append(question)
+                append("\n<|im_end|>\n<|im_start|>assistant\n")
             }
             val generated = LlamaNative.generate(prompt, 160)?.trim()
             if (!generated.isNullOrBlank()) return generated
