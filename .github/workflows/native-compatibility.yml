@@ -99,6 +99,21 @@ jobs:
           } > native-artifact/MANIFEST.txt
           cat native-artifact/MANIFEST.txt
 
+      - name: Verify JNI exports and native dependencies
+        run: |
+          LLVM_BIN="$ANDROID_HOME/ndk/29.0.13113456/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          JNI_LIB="native-artifact/libjarvis-llama.so"
+          for symbol in \
+            Java_ru_letspav_jarvis_LlamaNative_nativeSystemInfo \
+            Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel \
+            Java_ru_letspav_jarvis_LlamaNative_nativeUnloadModel; do
+            "$LLVM_BIN/llvm-nm" -D --defined-only "$JNI_LIB" | grep -F "$symbol"
+          done
+          echo "JNI dynamic dependencies:"
+          "$LLVM_BIN/llvm-readelf" -d "$JNI_LIB" | grep NEEDED
+          echo "llama.cpp dynamic dependencies:"
+          "$LLVM_BIN/llvm-readelf" -d native-artifact/libllama.so | grep NEEDED
+
       - name: Upload native libraries
         uses: actions/upload-artifact@v4
         with:
