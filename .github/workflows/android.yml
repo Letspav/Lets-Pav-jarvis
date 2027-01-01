@@ -2,9 +2,9 @@ name: Android build
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/llama-inference-prototype" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "feature/llama-inference-prototype" ]
   workflow_dispatch:
 
 # Serialize builds so simultaneous pushes cannot race while saving the
@@ -20,8 +20,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout (including pinned llama.cpp submodule)
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -34,10 +36,10 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Set up Android SDK
+      - name: Set up Android SDK, NDK and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;29.0.13113456 cmake;3.31.6'
 
       # Keep the Android debug signing key stable between CI runs.
       # This cache is a convenience, not a guaranteed permanent backup.
@@ -47,11 +49,21 @@ jobs:
           path: ~/.android/debug.keystore
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
 
+      - name: Verify pinned llama.cpp checkout
+        run: |
+          test -f third_party/llama.cpp/include/llama.h
+          git -C third_party/llama.cpp rev-parse HEAD
+          test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "1642219b9d39a152f273ed18627efc509affa075"
+
       - name: Run unit tests
         run: gradle testDebugUnitTest
 
-      - name: Build debug APK
+      - name: Build debug APK (includes arm64 JNI library)
         run: gradle assembleDebug
+
+      - name: Verify JNI library is packaged
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libjarvis-llama.so'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
