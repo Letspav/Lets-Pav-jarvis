@@ -34,10 +34,20 @@ class LocalCommandProcessorTest {
     }
 
     @Test
-    fun invalidExpressionDoesNotProduceAResult() {
+    fun rejectsMalformedAndIncompleteExpressions() {
         assertNull(LocalCommandProcessor.calculate("это не пример"))
         assertNull(LocalCommandProcessor.calculate("2+"))
         assertNull(LocalCommandProcessor.calculate("2+3)"))
+        assertNull(LocalCommandProcessor.calculate("(2+3"))
+        assertNull(LocalCommandProcessor.calculate("2**3"))
+    }
+
+    @Test
+    fun rejectsOverflowInsteadOfReturningInfinity() {
+        assertEquals(
+            "Слишком большое или некорректное число.",
+            LocalCommandProcessor.calculate("999999999999999999999999999999999999999999999999999999999")
+        )
     }
 
     @Test
@@ -45,6 +55,20 @@ class LocalCommandProcessorTest {
         val fixed = LocalDateTime.of(2027, 1, 2, 9, 5)
         assertEquals("Сейчас 09:05.", LocalCommandProcessor.reply("который час", fixed))
         assertEquals("Сегодня 2 января 2027.", LocalCommandProcessor.reply("дата", fixed))
+        assertEquals("Сегодня 2 января 2027.", LocalCommandProcessor.reply("какая сегодня дата", fixed))
+    }
+
+    @Test
+    fun routesGreetingHelpAndStatus() {
+        val greeting = LocalCommandProcessor.reply("привет")
+        assert(greeting.contains("Я на связи"))
+
+        val help = LocalCommandProcessor.reply("что умеешь")
+        assert(help.contains("вычисления"))
+        assert(help.contains("голосовой ввод"))
+
+        val status = LocalCommandProcessor.reply("как дела")
+        assert(status.contains("Полноценный ИИ пока не подключён"))
     }
 
     @Test
