@@ -35,10 +35,10 @@ internal object LocalCommandProcessor {
 
     internal fun calculate(question: String): String? {
         val spokenExpression = question.lowercase(Locale.ROOT).trim()
-            .replace(Regex("""\\s+умножить\\s+на\\s+"""), "*")
-            .replace(Regex("""\\s+разделить\\s+на\\s+"""), "/")
-            .replace(Regex("""\\s+плюс\\s+"""), "+")
-            .replace(Regex("""\\s+минус\\s+"""), "-")
+            .replace(Regex("""\s+умножить\s+на\s+"""), "*")
+            .replace(Regex("""\s+разделить\s+на\s+"""), "/")
+            .replace(Regex("""\s+плюс\s+"""), "+")
+            .replace(Regex("""\s+минус\s+"""), "-")
         val expression = Regex("""^(-?\d+(?:[.,]\d+)?)\s*([+*/×хx-])\s*(-?\d+(?:[.,]\d+)?)$""")
         val match = expression.matchEntire(spokenExpression) ?: return null
         val left = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
