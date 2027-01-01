@@ -7,25 +7,37 @@ import org.junit.Test
 
 class LocalCommandProcessorTest {
     @Test
-    fun addsAndMultipliesNumbers() {
+    fun addsMultipliesAndSupportsSpokenCommands() {
         assertEquals("Получилось: 15.", LocalCommandProcessor.calculate("7+8"))
         assertEquals("Получилось: 1000.", LocalCommandProcessor.calculate("125*8"))
         assertEquals("Получилось: 1000.", LocalCommandProcessor.calculate("125 умножить на 8"))
+        assertEquals("Получилось: 1020.", LocalCommandProcessor.calculate("сколько будет 125 умножить на 8 плюс 20"))
+    }
+
+    @Test
+    fun supportsPrecedenceAndParentheses() {
+        assertEquals("Получилось: 14.", LocalCommandProcessor.calculate("2+3*4"))
+        assertEquals("Получилось: 20.", LocalCommandProcessor.calculate("(2+3)*4"))
+        assertEquals("Получилось: -6.", LocalCommandProcessor.calculate("-(2+4)"))
     }
 
     @Test
     fun supportsDecimalCommaAndDivision() {
         assertEquals("Получилось: 3.5.", LocalCommandProcessor.calculate("7,0/2"))
+        assertEquals("Получилось: 2.5.", LocalCommandProcessor.calculate("посчитай 10 разделить на 4"))
     }
 
     @Test
     fun divisionByZeroReturnsHelpfulMessage() {
         assertEquals("На ноль делить нельзя.", LocalCommandProcessor.calculate("10/0"))
+        assertEquals("На ноль делить нельзя.", LocalCommandProcessor.calculate("10/(3-3)"))
     }
 
     @Test
     fun invalidExpressionDoesNotProduceAResult() {
         assertNull(LocalCommandProcessor.calculate("это не пример"))
+        assertNull(LocalCommandProcessor.calculate("2+"))
+        assertNull(LocalCommandProcessor.calculate("2+3)"))
     }
 
     @Test
@@ -38,7 +50,7 @@ class LocalCommandProcessorTest {
     @Test
     fun unknownCommandGetsOfflineFallback() {
         assertEquals(
-            "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и простые вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель.",
+            "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель.",
             LocalCommandProcessor.reply("включи двигатель")
         )
     }
