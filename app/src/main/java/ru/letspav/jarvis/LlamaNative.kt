@@ -1,11 +1,11 @@
 package ru.letspav.jarvis
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 /**
- * Thin, optional JNI boundary for the on-device llama.cpp runtime.
- *
- * The native library is deliberately not loaded during app startup. Until the
- * native runtime is packaged with the app, or a future integration explicitly
- * enables it, existing offline assistant features remain unaffected.
+ * Optional JNI boundary for the on-device llama.cpp runtime.
+ * No model is downloaded and no network request is made by this wrapper.
  */
 internal object LlamaNative {
     @Volatile
@@ -36,10 +36,27 @@ internal object LlamaNative {
 
     fun availabilityMessage(): String? = loadFailure
 
+    suspend fun loadModel(absolutePath: String): Int = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext -1
+        nativeLoadModel(absolutePath)
+    }
+
+    suspend fun generate(prompt: String, maxTokens: Int = 160): String? =
+        withContext(Dispatchers.IO) {
+            if (!loadLibraryIfAvailable()) return@withContext null
+            runCatching { nativeGenerate(prompt, maxTokens) }.getOrNull()
+        }
+
+    suspend fun unloadModel() = withContext(Dispatchers.IO) {
+        if (loadLibraryIfAvailable()) runCatching { nativeUnloadModel() }
+    }
+
     external fun nativeSystemInfo(): String
 
-    /** Returns 0 on success; non-zero values describe a failed load stage. */
+    /** Returns 0 on success; negative or positive values describe a failed stage. */
     external fun nativeLoadModel(absolutePath: String): Int
+
+    external fun nativeGenerate(prompt: String, maxTokens: Int): String?
 
     external fun nativeUnloadModel()
 }
