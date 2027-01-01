@@ -61,9 +61,10 @@ jobs:
       - name: Build debug APK (includes arm64 JNI library)
         run: gradle assembleDebug
 
-      - name: Verify JNI library is packaged
+      - name: Verify JNI libraries and C++ runtime are packaged
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libjarvis-llama.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libc++_shared.so'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
