@@ -1,16 +1,20 @@
 package ru.letspav.jarvis
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
 /**
  * Boundary between the chat UI and the component that generates replies.
- * Future AI providers can implement this interface without changing the UI.
+ * Network-backed implementations can suspend without blocking the UI thread.
  */
 internal interface AssistantEngine {
-    fun respond(question: String): String
+    suspend fun respond(question: String): String
 }
 
 /** Current provider: reliable offline commands, with no network or API key. */
 internal class LocalAssistantEngine : AssistantEngine {
-    override fun respond(question: String): String = LocalCommandProcessor.reply(question)
+    override suspend fun respond(question: String): String =
+        withContext(Dispatchers.Default) { LocalCommandProcessor.reply(question) }
 }
 
 /** Central place to select the active assistant implementation. */

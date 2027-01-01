@@ -1,11 +1,12 @@
 package ru.letspav.jarvis
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AssistantEngineTest {
     @Test
-    fun localEngineKeepsOfflineCommandsWorking() {
+    fun localEngineKeepsOfflineCommandsWorking() = runBlocking {
         val engine: AssistantEngine = AssistantEngineFactory.create()
 
         assertEquals("Получилось: 35.", engine.respond("5*7"))

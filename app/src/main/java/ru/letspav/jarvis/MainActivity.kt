@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -96,6 +97,8 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
     val assistantEngine = remember { AssistantEngineFactory.create() }
+    val scope = rememberCoroutineScope()
+    var isResponding by remember { mutableStateOf(false) }
     val messages = remember {
         mutableStateListOf<ChatMessage>().apply {
             addAll(LocalChatHistory.load(context))
@@ -124,8 +127,19 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
             if (!recognized.isNullOrBlank()) {
-                handleQuestion(recognized, messages, assistantEngine, onSpeak)
-                input = ""
+                if (!isResponding) {
+                    scope.launch {
+                        isResponding = true
+                        try {
+                            handleQuestion(recognized, messages, assistantEngine, onSpeak)
+                        } catch (_: Exception) {
+                            messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
+                        } finally {
+                            isResponding = false
+                        }
+                    }
+                    input = ""
+                }
             }
         }
     }
@@ -191,6 +205,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
+                        enabled = !isResponding,
                         onClick = {
                             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -214,10 +229,20 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     }
 
                     Button(
+                        enabled = !isResponding,
                         onClick = {
                             val question = input.trim()
-                            if (question.isNotEmpty()) {
-                                handleQuestion(question, messages, assistantEngine, onSpeak)
+                            if (question.isNotEmpty() && !isResponding) {
+                                scope.launch {
+                                    isResponding = true
+                                    try {
+                                        handleQuestion(question, messages, assistantEngine, onSpeak)
+                                    } catch (_: Exception) {
+                                        messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
+                                    } finally {
+                                        isResponding = false
+                                    }
+                                }
                                 input = ""
                             }
                         },
@@ -228,7 +253,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                             contentColor = Color(0xFF00131B)
                         )
                     ) {
-                        Text("Отправить  ➤", fontWeight = FontWeight.Bold)
+                        Text(if (isResponding) "Думаю..." else "Отправить  ➤", fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -323,7 +348,7 @@ private fun MessageBubble(message: ChatMessage) {
     }
 }
 
-private fun handleQuestion(
+private suspend fun handleQuestion(
     question: String,
     messages: MutableList<ChatMessage>,
     assistantEngine: AssistantEngine,
