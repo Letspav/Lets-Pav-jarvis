@@ -67,6 +67,8 @@ Provider free tiers and model availability can change. A free label today is not
 - Use HTTPS only.
 - Set short retention/no prompt logging options where the provider supports them, and review the downstream provider's own data policy. A gateway cannot guarantee how a downstream model provider handles submitted content.
 - Do not send sensitive personal information to the cloud model.
+- Do not select a free endpoint that may train on prompts or has unclear retention terms by default. If a candidate retains prompts for a fixed period, disclose that period before asking for consent.
+- A zero price is not a privacy guarantee.
 
 ## Android implementation boundaries
 
@@ -101,6 +103,10 @@ The app must not request broad storage, contacts, microphone-background, or unre
 
 ## Current decision
 
-No network integration is enabled by this document. The current version 0.4.7 remains offline. OpenRouter free models are a candidate for a first prototype because of their OpenAI-compatible API, but the exact model and current free-tier conditions must be checked again before deployment. Cloudflare Workers AI is an alternative gateway/runtime candidate, not an automatically selected dependency.
+No network integration is enabled by this document. The current version 0.4.7 remains offline.
 
-No APK release should be produced from this design-only stage.
+OpenRouter remains a candidate transport because it provides an OpenAI-compatible API and free model variants. However, the 2027-01-02 provider review found privacy caveats in several popular free endpoints: NVIDIA free endpoints disclose prompt logging and advise against sending personal data; Liquid states that prompts and outputs may be retained and used for training; another candidate, Ling 3.2 Flash, is scheduled to retire on 2027-01-04. Therefore no exact model has been approved. See `docs/AI_PROVIDER_RESEARCH.md`.
+
+Cloudflare Workers AI is an alternative gateway/runtime candidate, not an automatically selected dependency. Its free allowance is limited, and usage must fail closed rather than trigger a paid upgrade.
+
+No provider account, API key, payment method, gateway deployment, or live network request has been created or configured. No APK release should be produced from this design-only stage.
