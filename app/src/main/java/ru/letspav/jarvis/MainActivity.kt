@@ -258,7 +258,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Text(
-                    "JARVIS 0.4.5  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    "JARVIS 0.4.6  •  ЛОКАЛЬНЫЙ РЕЖИМ",
                     modifier = Modifier.fillMaxWidth(),
                     color = JarvisMuted,
                     style = MaterialTheme.typography.labelSmall
@@ -364,7 +364,14 @@ private suspend fun handleQuestion(
     }
 
     messages.add(ChatMessage(question, true))
-    val answer = assistantEngine.respond(question)
+    val previousTurns = messages.dropLast(1).map { message ->
+        ConversationTurn(
+            role = if (message.fromUser) ConversationRole.USER else ConversationRole.ASSISTANT,
+            content = message.text
+        )
+    }
+    val conversation = ConversationContext.limit(previousTurns)
+    val answer = assistantEngine.respond(question, conversation)
     messages.add(ChatMessage(answer, false))
     onSpeak(answer)
 }
