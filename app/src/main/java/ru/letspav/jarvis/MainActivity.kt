@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
+    val assistantEngine = remember { AssistantEngineFactory.create() }
     val messages = remember {
         mutableStateListOf<ChatMessage>().apply {
             addAll(LocalChatHistory.load(context))
@@ -123,7 +124,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
                 ?.firstOrNull()
             if (!recognized.isNullOrBlank()) {
-                handleQuestion(recognized, messages, onSpeak)
+                handleQuestion(recognized, messages, assistantEngine, onSpeak)
                 input = ""
             }
         }
@@ -216,7 +217,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                         onClick = {
                             val question = input.trim()
                             if (question.isNotEmpty()) {
-                                handleQuestion(question, messages, onSpeak)
+                                handleQuestion(question, messages, assistantEngine, onSpeak)
                                 input = ""
                             }
                         },
@@ -232,7 +233,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Text(
-                    "JARVIS 0.4.2  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    "JARVIS 0.4.3  •  ЛОКАЛЬНЫЙ РЕЖИМ",
                     modifier = Modifier.fillMaxWidth(),
                     color = JarvisMuted,
                     style = MaterialTheme.typography.labelSmall
@@ -322,7 +323,12 @@ private fun MessageBubble(message: ChatMessage) {
     }
 }
 
-private fun handleQuestion(question: String, messages: MutableList<ChatMessage>, onSpeak: (String) -> Unit) {
+private fun handleQuestion(
+    question: String,
+    messages: MutableList<ChatMessage>,
+    assistantEngine: AssistantEngine,
+    onSpeak: (String) -> Unit
+) {
     val normalized = question.lowercase(Locale.ROOT).trim()
     if (normalized in setOf("очистить историю", "очисти историю", "сбросить чат", "очисти чат")) {
         messages.clear()
@@ -333,7 +339,7 @@ private fun handleQuestion(question: String, messages: MutableList<ChatMessage>,
     }
 
     messages.add(ChatMessage(question, true))
-    val answer = LocalCommandProcessor.reply(question)
+    val answer = assistantEngine.respond(question)
     messages.add(ChatMessage(answer, false))
     onSpeak(answer)
 }
