@@ -60,5 +60,30 @@ jobs:
       - name: Build llama native library
         run: cmake --build build-android-api26 --target llama -j2
 
-      - name: Report built native libraries
-        run: find build-android-api26 -type f \( -name "libllama.so" -o -name "libggml*.so" \) -print
+      - name: Verify and package native libraries
+        run: |
+          mkdir -p native-artifact
+          cp build-android-api26/bin/libllama.so native-artifact/
+          cp build-android-api26/bin/libggml*.so native-artifact/
+          test -s native-artifact/libllama.so
+          test -s native-artifact/libggml.so
+          test -s native-artifact/libggml-base.so
+          test -s native-artifact/libggml-cpu.so
+          {
+            echo "Target: Android arm64-v8a"
+            echo "Minimum API: 26"
+            echo "llama.cpp commit: 8ca5a8008b57aa39f2601546c0d07912045080a5"
+            echo
+            sha256sum native-artifact/*.so
+            echo
+            du -h native-artifact/*.so
+          } > native-artifact/MANIFEST.txt
+          cat native-artifact/MANIFEST.txt
+
+      - name: Upload native libraries
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-llama-android-arm64-api26
+          path: native-artifact/
+          if-no-files-found: error
+          retention-days: 30
