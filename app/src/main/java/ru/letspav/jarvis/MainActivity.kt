@@ -95,7 +95,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                "Привет! Я LET'S PAV JARVIS. Пока доступны офлайн-команды: дата, время и простые вычисления. Напиши команду или нажми «Голос».",
+                "Привет! Я LET'S PAV JARVIS. Работаю без интернета: могу сообщить дату и время и решить пример. Напиши команду или нажми «Голос».",
                 false
             )
         )
@@ -223,7 +223,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Text(
-                    "JARVIS 0.4.0  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    "JARVIS 0.4.1  •  ЛОКАЛЬНЫЙ РЕЖИМ",
                     modifier = Modifier.fillMaxWidth(),
                     color = JarvisMuted,
                     style = MaterialTheme.typography.labelSmall
@@ -271,11 +271,11 @@ private fun Header() {
             )
             Text("Персональный голосовой помощник", color = JarvisMuted, style = MaterialTheme.typography.bodySmall)
         }
-        Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF123B35)) {
+        Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF263449)) {
             Text(
-                "● ONLINE",
+                "● OFFLINE",
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                color = Color(0xFF8BF0C2),
+                color = JarvisCyan,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold
             )
