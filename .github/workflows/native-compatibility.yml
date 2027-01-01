@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/native-compatibility.yml"
       - "docs/ANDROID_RUNTIME_COMPATIBILITY.md"
+      - "native/android/**"
   workflow_dispatch:
 
 permissions:
@@ -60,18 +61,36 @@ jobs:
       - name: Build llama native library
         run: cmake --build build-android-api26 --target llama -j2
 
+      - name: Configure low-memory JNI runtime
+        run: |
+          NDK="$ANDROID_HOME/ndk/29.0.13113456"
+          cmake -S native/android -B build-android-jni \\
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \\
+            -DANDROID_ABI=arm64-v8a \\
+            -DANDROID_PLATFORM=26 \\
+            -DANDROID_STL=c++_shared \\
+            -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build JARVIS JNI runtime
+        run: cmake --build build-android-jni --target jarvis-llama -j2
+
       - name: Verify and package native libraries
         run: |
           mkdir -p native-artifact
           cp build-android-api26/bin/libllama.so native-artifact/
           cp build-android-api26/bin/libggml*.so native-artifact/
+          cp build-android-jni/bin/libjarvis-llama.so native-artifact/
+          cp "$ANDROID_HOME/ndk/29.0.13113456/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" native-artifact/
           test -s native-artifact/libllama.so
           test -s native-artifact/libggml.so
           test -s native-artifact/libggml-base.so
           test -s native-artifact/libggml-cpu.so
+          test -s native-artifact/libjarvis-llama.so
+          test -s native-artifact/libc++_shared.so
           {
             echo "Target: Android arm64-v8a"
             echo "Minimum API: 26"
+            echo "JARVIS JNI profile: context<=2048, batch=64, threads=2"
             echo "llama.cpp commit: 8ca5a8008b57aa39f2601546c0d07912045080a5"
             echo
             sha256sum native-artifact/*.so
