@@ -55,6 +55,8 @@ internal object LocalCommandProcessor {
             if (!result.isFinite()) return "Слишком большое или некорректное число."
             val formatted = String.format(Locale.US, "%.6f", result).trimEnd('0').trimEnd('.')
             "Получилось: $formatted."
+        } catch (_: NumberFormatException) {
+            "Слишком большое или некорректное число."
         } catch (_: IllegalArgumentException) {
             null
         } catch (_: ArithmeticException) {
@@ -130,7 +132,9 @@ internal object LocalCommandProcessor {
                 }
             }
             require(hasDigit) { "Expected a number" }
-            return source.substring(start, position).toDouble()
+            val number = source.substring(start, position).toDouble()
+            if (!number.isFinite()) throw NumberFormatException("Number is outside the supported range")
+            return number
         }
 
         private fun consume(char: Char): Boolean {
