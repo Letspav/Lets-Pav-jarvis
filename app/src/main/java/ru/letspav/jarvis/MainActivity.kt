@@ -9,7 +9,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,17 +20,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalTime
@@ -35,6 +47,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
+
+private val JarvisBackground = Color(0xFF080D18)
+private val JarvisPanel = Color(0xFF111B2B)
+private val JarvisBlue = Color(0xFF36C5F0)
+private val JarvisCyan = Color(0xFF7BE7FF)
+private val JarvisText = Color(0xFFEAF6FF)
+private val JarvisMuted = Color(0xFF91A8BC)
 
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechEngine: TextToSpeech? = null
@@ -48,11 +67,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
-        if (ttsReady) speechEngine?.language = Locale("ru", "RU")
+        if (ttsReady) {
+            val languageResult = speechEngine?.setLanguage(Locale("ru", "RU"))
+            ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+        }
     }
 
     private fun speak(text: String) {
-        if (ttsReady) speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        if (ttsReady) {
+            speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+        }
     }
 
     override fun onDestroy() {
@@ -69,10 +94,15 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     val messages = remember {
         mutableStateListOf(
             ChatMessage(
-                "Привет! Я LET'S PAV JARVIS. Уже умею отвечать на простые офлайн-команды, считать, сообщать дату и время. Скажи команду голосом или напиши её.",
+                "Привет! Я LET'S PAV JARVIS. Пока доступны офлайн-команды: дата, время и простые вычисления. Напиши команду или нажми «Голос».",
                 false
             )
         )
+    }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
     val speechLauncher = rememberLauncherForActivityResult(
@@ -89,31 +119,48 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
         }
     }
 
-    MaterialTheme {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = JarvisBlue,
+            onPrimary = Color(0xFF00131B),
+            secondary = JarvisCyan,
+            background = JarvisBackground,
+            surface = JarvisPanel,
+            onSurface = JarvisText,
+            onBackground = JarvisText,
+            primaryContainer = Color(0xFF12364A),
+            onPrimaryContainer = JarvisText,
+            surfaceVariant = Color(0xFF172638),
+            onSurfaceVariant = Color(0xFFD6E8F4)
+        )
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = JarvisBackground) {
             Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xFF0D1A2B), JarvisBackground, Color(0xFF080D18))
+                        )
+                    )
+                    .padding(horizontal = 16.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text("LET'S PAV JARVIS", style = MaterialTheme.typography.headlineSmall)
-                Text("Голосовой помощник · версия 0.2.0 · офлайн-команды", style = MaterialTheme.typography.bodyMedium)
+                Header()
 
-                LazyColumn(
+                Surface(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    shape = RoundedCornerShape(22.dp),
+                    color = JarvisPanel.copy(alpha = 0.88f),
+                    tonalElevation = 2.dp
                 ) {
-                    items(messages) { message ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (message.fromUser) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant
-                        ) {
-                            Text(
-                                text = message.text,
-                                modifier = Modifier.padding(12.dp),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(messages) { message ->
+                            MessageBubble(message)
                         }
                     }
                 }
@@ -122,13 +169,14 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Напиши команду") },
-                    maxLines = 3
+                    label = { Text("Сообщение для Джарвиса", color = JarvisMuted) },
+                    maxLines = 3,
+                    shape = RoundedCornerShape(18.dp)
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Button(
@@ -141,11 +189,18 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                             try {
                                 speechLauncher.launch(intent)
                             } catch (_: Exception) {
-                                messages.add(ChatMessage("На этом устройстве не найден сервис распознавания речи.", false))
+                                messages.add(ChatMessage("На устройстве не найден сервис распознавания речи.", false))
                             }
                         },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Голос") }
+                        modifier = Modifier.weight(1f).height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF153C55),
+                            contentColor = JarvisCyan
+                        )
+                    ) {
+                        Text("◉  Голос", fontWeight = FontWeight.SemiBold)
+                    }
 
                     Button(
                         onClick = {
@@ -155,15 +210,99 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                                 input = ""
                             }
                         },
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Отправить") }
+                        modifier = Modifier.weight(1f).height(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = JarvisBlue,
+                            contentColor = Color(0xFF00131B)
+                        )
+                    ) {
+                        Text("Отправить  ➤", fontWeight = FontWeight.Bold)
+                    }
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    "Базовые команды работают без интернета. Полноценный ИИ пока не подключён.",
-                    style = MaterialTheme.typography.bodySmall
+                    "JARVIS 0.3.0  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    modifier = Modifier.fillMaxWidth(),
+                    color = JarvisMuted,
+                    style = MaterialTheme.typography.labelSmall
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(listOf(Color(0xFF2BC8F4), Color(0xFF12364A), Color(0xFF0B1725)))
+                )
+                .border(1.dp, JarvisCyan.copy(alpha = 0.75f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("✦", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "LET'S PAV",
+                color = JarvisText,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "J A R V I S",
+                color = JarvisCyan,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text("Персональный голосовой помощник", color = JarvisMuted, style = MaterialTheme.typography.bodySmall)
+        }
+        Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF123B35)) {
+            Text(
+                "● ONLINE",
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                color = Color(0xFF8BF0C2),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun MessageBubble(message: ChatMessage) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(0.90f),
+            shape = RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomEnd = if (message.fromUser) 5.dp else 18.dp,
+                bottomStart = if (message.fromUser) 18.dp else 5.dp
+            ),
+            color = if (message.fromUser) Color(0xFF12364A) else Color(0xFF1A293B)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                Text(
+                    if (message.fromUser) "ТЫ" else "JARVIS",
+                    color = if (message.fromUser) JarvisCyan else Color(0xFF78DDF8),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(message.text, color = JarvisText, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
