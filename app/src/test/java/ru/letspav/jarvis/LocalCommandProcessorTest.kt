@@ -10,6 +10,7 @@ class LocalCommandProcessorTest {
     fun addsAndMultipliesNumbers() {
         assertEquals("Получилось: 15.", LocalCommandProcessor.calculate("7+8"))
         assertEquals("Получилось: 1000.", LocalCommandProcessor.calculate("125*8"))
+        assertEquals("Получилось: 1000.", LocalCommandProcessor.calculate("125 умножить на 8"))
     }
 
     @Test
