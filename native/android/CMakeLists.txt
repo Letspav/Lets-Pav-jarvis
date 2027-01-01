@@ -29,3 +29,5 @@ target_include_directories(jarvis-llama PRIVATE
     "${LLAMA_SRC}/include"
     "${LLAMA_SRC}/ggml/include")
 target_link_libraries(jarvis-llama PRIVATE llama android log)
+set_target_properties(jarvis-llama PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
