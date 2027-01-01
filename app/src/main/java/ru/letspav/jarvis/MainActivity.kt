@@ -2,6 +2,7 @@ package ru.letspav.jarvis
 
 import android.app.Activity
 import android.content.Intent
+import android.content.Context
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -26,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -92,17 +94,24 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 @Composable
 private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
+    val context = LocalContext.current.applicationContext
     val messages = remember {
-        mutableStateListOf(
-            ChatMessage(
-                "Привет! Я LET'S PAV JARVIS. Работаю без интернета: могу сообщить дату и время и решить пример. Напиши команду или нажми «Голос».",
-                false
-            )
-        )
+        mutableStateListOf<ChatMessage>().apply {
+            addAll(LocalChatHistory.load(context))
+            if (isEmpty()) {
+                add(
+                    ChatMessage(
+                        "Привет! Я LET'S PAV JARVIS. Работаю без интернета: могу сообщить дату и время и решить пример. Напиши команду или нажми «Голос». История чата сохраняется на этом телефоне.",
+                        false
+                    )
+                )
+            }
+        }
     }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.toList()) {
+        LocalChatHistory.save(context, messages)
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
     }
 
@@ -314,8 +323,61 @@ private fun MessageBubble(message: ChatMessage) {
 }
 
 private fun handleQuestion(question: String, messages: MutableList<ChatMessage>, onSpeak: (String) -> Unit) {
+    val normalized = question.lowercase(Locale.ROOT).trim()
+    if (normalized in setOf("очистить историю", "очисти историю", "сбросить чат", "очисти чат")) {
+        messages.clear()
+        val answer = "История диалога очищена. Начинаем с чистого листа."
+        messages.add(ChatMessage(answer, false))
+        onSpeak(answer)
+        return
+    }
+
     messages.add(ChatMessage(question, true))
     val answer = LocalCommandProcessor.reply(question)
     messages.add(ChatMessage(answer, false))
     onSpeak(answer)
+}
+
+private object LocalChatHistory {
+    private const val PREFERENCES = "lets_pav_jarvis_history"
+    private const val HISTORY_KEY = "messages"
+    private const val MAX_MESSAGES = 100
+
+    fun load(context: Context): List<ChatMessage> {
+        return try {
+            val stored = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .getString(HISTORY_KEY, "[]") ?: "[]"
+            val array = org.json.JSONArray(stored)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val text = item.optString("text")
+                    if (text.isNotBlank()) {
+                        add(ChatMessage(text, item.optBoolean("fromUser", false)))
+                    }
+                }
+            }.takeLast(MAX_MESSAGES)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun save(context: Context, messages: List<ChatMessage>) {
+        try {
+            val array = org.json.JSONArray()
+            messages.takeLast(MAX_MESSAGES).forEach { message ->
+                array.put(
+                    org.json.JSONObject()
+                        .put("text", message.text)
+                        .put("fromUser", message.fromUser)
+                )
+            }
+            context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                .edit()
+                .putString(HISTORY_KEY, array.toString())
+                .apply()
+        } catch (_: Exception) {
+            // A storage failure must never crash the chat.
+        }
+    }
 }
