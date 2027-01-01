@@ -24,7 +24,7 @@ class AssistantEngineTest {
 
         val result = ConversationContext.limit(turns, maxTurns = 3, maxCharacters = 24)
 
-        assertEquals(listOf("е-3", "сообщение-4", "сообщение-5"), result.map { it.content })
+        assertEquals(listOf("-3", "сообщение-4", "сообщение-5"), result.map { it.content })
     }
 
     @Test
@@ -38,7 +38,7 @@ class AssistantEngineTest {
         val result = ConversationContext.limit(turns, maxTurns = 12, maxCharacters = 10)
 
         assertEquals(10, result.sumOf { it.content.length })
-        assertEquals("ый-вопрос", result.last().content)
+        assertEquals("ный-вопрос", result.last().content)
     }
 
     @Test
