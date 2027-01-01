@@ -6,6 +6,7 @@ import android.os.StatFs
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -28,6 +29,7 @@ internal object LocalModelStore {
         check(modelsDir.exists() || modelsDir.mkdirs()) { "Не удалось создать папку модели" }
         val target = File(modelsDir, MODEL_NAME)
         val temp = File(modelsDir, "$MODEL_NAME.part")
+        val backup = File(modelsDir, "$MODEL_NAME.bak")
         val available = StatFs(context.filesDir.absolutePath).availableBytes
         val reportedSize = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
             ?.use { cursor ->
@@ -47,12 +49,27 @@ internal object LocalModelStore {
                     destination.fd.sync()
                 }
             }
-            require(temp.length() > 0L) { "Файл модели пустой" }
-            if (target.exists() && !target.delete()) error("Не удалось заменить предыдущую модель")
-            if (!temp.renameTo(target)) error("Не удалось сохранить модель")
+            require(temp.length() >= 4L) { "Файл модели слишком маленький" }
+            val magic = ByteArray(4)
+            FileInputStream(temp).use { input ->
+                require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
+                    "Это не GGUF-файл модели"
+                }
+            }
+
+            if (backup.exists() && !backup.delete()) error("Не удалось очистить резервный файл модели")
+            if (target.exists() && !target.renameTo(backup)) {
+                error("Не удалось сохранить предыдущую модель")
+            }
+            if (!temp.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                error("Не удалось сохранить новую модель")
+            }
+            backup.delete()
             target
         } catch (error: Exception) {
             temp.delete()
+            if (!target.exists() && backup.exists()) backup.renameTo(target)
             throw error
         }
     }
