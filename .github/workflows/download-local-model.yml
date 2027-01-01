@@ -1,0 +1,41 @@
+name: Download local Qwen model
+
+on:
+  push:
+    paths:
+      - ".github/workflows/download-local-model.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qwen3-local-model-download
+  cancel-in-progress: true
+
+jobs:
+  download-qwen3:
+    name: Download and verify Qwen3 0.6B GGUF
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download official GGUF model
+        run: |
+          set -euo pipefail
+          URL="https://huggingface.co/ggml-org/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf"
+          curl --location --fail --retry 5 --retry-all-errors --retry-delay 3 \
+            "$URL" --output Qwen3-0.6B-Q4_0.gguf
+          test -s Qwen3-0.6B-Q4_0.gguf
+
+      - name: Verify SHA-256
+        run: |
+          echo "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4  Qwen3-0.6B-Q4_0.gguf" | sha256sum --check
+          stat --printf="Verified model size: %s bytes\n" Qwen3-0.6B-Q4_0.gguf
+
+      - name: Upload verified model artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-qwen3-0.6b-q4_0
+          path: Qwen3-0.6B-Q4_0.gguf
+          if-no-files-found: error
+          retention-days: 30
