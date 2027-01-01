@@ -3,6 +3,7 @@ package ru.letspav.jarvis
 import android.app.Activity
 import android.content.Intent
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -109,6 +110,8 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
     val assistantEngine = remember { AssistantEngineFactory.create() }
+    var modelStatus by remember { mutableStateOf(assistantEngine.status()) }
+    var isImportingModel by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isResponding by remember { mutableStateOf(false) }
     val messages = remember {
@@ -126,6 +129,34 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     }
     val listState = rememberLazyListState()
     var exportStatus by remember { mutableStateOf("") }
+
+    val modelPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null && !isImportingModel) {
+            scope.launch {
+                isImportingModel = true
+                modelStatus = "Копирую файл модели в память приложения…"
+                try {
+                    val modelFile = LocalModelStore.importModel(context, uri)
+                    assistantEngine.loadModel(modelFile.absolutePath)
+                    modelStatus = assistantEngine.status()
+                } catch (error: Exception) {
+                    modelStatus = error.message ?: "Не удалось импортировать модель"
+                } finally {
+                    isImportingModel = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val existing = LocalModelStore.existingModel(context)
+        if (existing != null) {
+            assistantEngine.loadModel(existing.absolutePath)
+            modelStatus = assistantEngine.status()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
