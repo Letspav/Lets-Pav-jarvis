@@ -3,6 +3,7 @@ package ru.letspav.jarvis
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalCommandProcessorTest {
@@ -61,14 +62,14 @@ class LocalCommandProcessorTest {
     @Test
     fun routesGreetingHelpAndStatus() {
         val greeting = LocalCommandProcessor.reply("привет")
-        assert(greeting.contains("Я на связи"))
+        assertTrue(greeting.contains("Я на связи"))
 
         val help = LocalCommandProcessor.reply("что умеешь")
-        assert(help.contains("вычисления"))
-        assert(help.contains("голосовой ввод"))
+        assertTrue(help.contains("вычисления"))
+        assertTrue(help.contains("скобками"))
 
         val status = LocalCommandProcessor.reply("как дела")
-        assert(status.contains("Полноценный ИИ пока не подключён"))
+        assertTrue(status.contains("Полноценный ИИ пока не подключён"))
     }
 
     @Test
