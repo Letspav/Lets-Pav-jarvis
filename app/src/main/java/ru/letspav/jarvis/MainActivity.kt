@@ -44,10 +44,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -318,53 +314,7 @@ private fun MessageBubble(message: ChatMessage) {
 
 private fun handleQuestion(question: String, messages: MutableList<ChatMessage>, onSpeak: (String) -> Unit) {
     messages.add(ChatMessage(question, true))
-    val answer = localReply(question)
+    val answer = LocalCommandProcessor.reply(question)
     messages.add(ChatMessage(answer, false))
     onSpeak(answer)
-}
-
-private fun localReply(question: String): String {
-    val normalized = question.lowercase(Locale.ROOT).trim()
-    val nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-    val today = LocalDate.now().format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru")))
-
-    calculate(normalized)?.let { return it }
-
-    return when {
-        "который час" in normalized || "сколько времени" in normalized || normalized == "время" ->
-            "Сейчас $nowTime."
-        "какое сегодня число" in normalized || "какая сегодня дата" in normalized ||
-            normalized == "дата" || "сегодняшняя дата" in normalized ->
-            "Сегодня $today."
-        "привет" in normalized || "здравствуй" in normalized ->
-            "Привет! Я на связи. Могу сообщить дату и время, решить простой пример и рассказать о своих командах."
-        "как дела" in normalized ->
-            "Работаю штатно. Офлайн-команды готовы. Полноценный ИИ пока не подключён."
-        "помощь" in normalized || "что умеешь" in normalized || "какие команды" in normalized ->
-            "Пока я умею сообщать время и дату, считать простые примеры, принимать голосовой ввод и озвучивать ответы. Например, скажи: 125 умножить на 8."
-        else ->
-            "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и простые вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель."
-    }
-}
-
-private fun calculate(question: String): String? {
-    val expression = Regex("""^(-?\d+(?:[.,]\d+)?)\s*([+*/×хx-])\s*(-?\d+(?:[.,]\d+)?)$""")
-    val match = expression.matchEntire(question) ?: return null
-    val left = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
-    val operator = match.groupValues[2]
-    val right = match.groupValues[3].replace(',', '.').toDoubleOrNull() ?: return null
-
-    val result = when (operator) {
-        "+" -> left + right
-        "-" -> left - right
-        "*", "×", "х", "x" -> left * right
-        "/" -> {
-            if (right == 0.0) return "На ноль делить нельзя."
-            left / right
-        }
-        else -> return null
-    }
-
-    val formatted = String.format(Locale.US, "%.4f", result).trimEnd('0').trimEnd('.')
-    return "Получилось: $formatted."
 }
