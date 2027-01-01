@@ -257,6 +257,23 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 )
 
                 Button(
+                    enabled = !isImportingModel && !isResponding,
+                    onClick = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) },
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF153047),
+                        contentColor = JarvisCyan
+                    )
+                ) {
+                    Text(
+                        if (isImportingModel) "Загрузка модели…" else "Выбрать локальную ИИ-модель (.gguf)",
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Text(modelStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
+
+                Button(
                     onClick = {
                         exportStatus = ""
                         exportLauncher.launch("lets-pav-jarvis-history.txt")
