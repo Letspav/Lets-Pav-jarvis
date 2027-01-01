@@ -4,6 +4,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val generatedJniLibsDir = layout.buildDirectory.dir("generated/jniLibs")
+
 android {
     namespace = "ru.letspav.jarvis"
     compileSdk = 35
@@ -40,6 +42,8 @@ android {
         }
     }
 
+    sourceSets.getByName("main").jniLibs.srcDir(generatedJniLibsDir)
+
     buildFeatures {
         compose = true
     }
@@ -52,6 +56,27 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+val ndkHostTag = when {
+    System.getProperty("os.name").lowercase().contains("win") -> "windows-x86_64"
+    System.getProperty("os.name").lowercase().contains("mac") &&
+        System.getProperty("os.arch").lowercase().contains("aarch64") -> "darwin-arm64"
+    System.getProperty("os.name").lowercase().contains("mac") -> "darwin-x86_64"
+    else -> "linux-x86_64"
+}
+
+val androidCppRuntime = file(
+    "${android.ndkDirectory}/toolchains/llvm/prebuilt/$ndkHostTag/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+)
+
+val copyAndroidCppRuntime by tasks.registering(Copy::class) {
+    from(androidCppRuntime)
+    into(generatedJniLibsDir.map { it.dir("arm64-v8a") })
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(copyAndroidCppRuntime)
 }
 
 dependencies {
