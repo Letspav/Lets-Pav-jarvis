@@ -49,7 +49,19 @@ import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.launch
 
-private data class ChatMessage(val text: String, val fromUser: Boolean)
+internal data class ChatMessage(val text: String, val fromUser: Boolean)
+
+internal object ChatHistoryExport {
+    fun format(messages: List<ChatMessage>): String = buildString {
+        appendLine("LET'S PAV JARVIS — история переписки")
+        appendLine()
+        messages.forEachIndexed { index, message ->
+            appendLine("${index + 1}. ${if (message.fromUser) "Пользователь" else "JARVIS"}:")
+            appendLine(message.text)
+            appendLine()
+        }
+    }
+}
 
 private val JarvisBackground = Color(0xFF080D18)
 private val JarvisPanel = Color(0xFF111B2B)
@@ -113,6 +125,20 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
         }
     }
     val listState = rememberLazyListState()
+    var exportStatus by remember { mutableStateOf("") }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri ->
+        if (uri != null) {
+            val result = runCatching {
+                val output = context.contentResolver.openOutputStream(uri)
+                    ?: error("Не удалось открыть файл для записи")
+                output.use { it.write(ChatHistoryExport.format(messages.toList()).toByteArray(Charsets.UTF_8)) }
+            }
+            exportStatus = if (result.isSuccess) "История сохранена в файл" else "Не удалось сохранить историю"
+        }
+    }
 
     LaunchedEffect(messages.toList()) {
         LocalChatHistory.save(context, messages)
@@ -199,6 +225,24 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     shape = RoundedCornerShape(18.dp)
                 )
 
+                Button(
+                    onClick = {
+                        exportStatus = ""
+                        exportLauncher.launch("lets-pav-jarvis-history.txt")
+                    },
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF153047),
+                        contentColor = JarvisCyan
+                    )
+                ) {
+                    Text("Сохранить историю в файл", fontWeight = FontWeight.SemiBold)
+                }
+                if (exportStatus.isNotEmpty()) {
+                    Text(exportStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -258,7 +302,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Text(
-                    "JARVIS 0.4.6  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    "JARVIS 0.4.7  •  ЛОКАЛЬНЫЙ РЕЖИМ",
                     modifier = Modifier.fillMaxWidth(),
                     color = JarvisMuted,
                     style = MaterialTheme.typography.labelSmall
