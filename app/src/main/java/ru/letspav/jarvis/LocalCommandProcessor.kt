@@ -23,40 +23,126 @@ internal object LocalCommandProcessor {
                 normalized == "дата" || "сегодняшняя дата" in normalized ->
                 "Сегодня $today."
             "привет" in normalized || "здравствуй" in normalized ->
-                "Привет! Я на связи. Могу сообщить дату и время, решить простой пример и рассказать о своих командах."
+                "Привет! Я на связи. Могу сообщить дату и время, решить пример с несколькими действиями и рассказать о своих командах."
             "как дела" in normalized ->
                 "Работаю штатно. Офлайн-команды готовы. Полноценный ИИ пока не подключён."
             "помощь" in normalized || "что умеешь" in normalized || "какие команды" in normalized ->
-                "Пока я умею сообщать время и дату, считать простые примеры, принимать голосовой ввод и озвучивать ответы. Например, скажи: 125 умножить на 8."
+                "Пока я умею сообщать время и дату, считать примеры с несколькими действиями и скобками, принимать голосовой ввод и озвучивать ответы. Например: сколько будет 125 умножить на 8 плюс 20."
             else ->
-                "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и простые вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель."
+                "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель."
         }
     }
 
     internal fun calculate(question: String): String? {
-        val spokenExpression = question.lowercase(Locale.ROOT).trim()
-            .replace(Regex("""\s+умножить\s+на\s+"""), "*")
-            .replace(Regex("""\s+разделить\s+на\s+"""), "/")
-            .replace(Regex("""\s+плюс\s+"""), "+")
-            .replace(Regex("""\s+минус\s+"""), "-")
-        val expression = Regex("""^(-?\d+(?:[.,]\d+)?)\s*([+*/×хx-])\s*(-?\d+(?:[.,]\d+)?)$""")
-        val match = expression.matchEntire(spokenExpression) ?: return null
-        val left = match.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
-        val operator = match.groupValues[2]
-        val right = match.groupValues[3].replace(',', '.').toDoubleOrNull() ?: return null
+        val expressionText = question.lowercase(Locale.ROOT).trim()
+            .replace(Regex("""^(сколько будет|посчитай|вычисли|реши пример|реши)s*"""), "")
+            .replace(Regex("""s+умножитьs+наs+"""), "*")
+            .replace(Regex("""s+умножитьs+"""), "*")
+            .replace(Regex("""s+разделитьs+наs+"""), "/")
+            .replace(Regex("""s+разделитьs+"""), "/")
+            .replace(Regex("""s+плюсs+"""), "+")
+            .replace(Regex("""s+минусs+"""), "-")
+            .replace(',', '.')
+            .replace('×', '*')
+            .replace('х', '*')
+            .replace('x', '*')
+            .replace(Regex("""[=?]"""), "")
+            .trim()
 
-        val result = when (operator) {
-            "+" -> left + right
-            "-" -> left - right
-            "*", "×", "х", "x" -> left * right
-            "/" -> {
-                if (right == 0.0) return "На ноль делить нельзя."
-                left / right
-            }
-            else -> return null
+        return try {
+            val parser = ArithmeticParser(expressionText)
+            val result = parser.parse()
+            if (!result.isFinite()) return "Слишком большое или некорректное число."
+            val formatted = String.format(Locale.US, "%.6f", result).trimEnd('0').trimEnd('.')
+            "Получилось: $formatted."
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: ArithmeticException) {
+            "На ноль делить нельзя."
+        }
+    }
+
+    /**
+     * Small recursive-descent parser: parentheses, unary signs and normal
+     * arithmetic precedence. It never evaluates user text as executable code.
+     */
+    private class ArithmeticParser(private val source: String) {
+        private var position = 0
+
+        fun parse(): Double {
+            require(source.isNotBlank()) { "Empty expression" }
+            val value = parseExpression()
+            skipSpaces()
+            require(position == source.length) { "Unexpected character" }
+            return value
         }
 
-        val formatted = String.format(Locale.US, "%.4f", result).trimEnd('0').trimEnd('.')
-        return "Получилось: $formatted."
+        private fun parseExpression(): Double {
+            var value = parseTerm()
+            while (true) {
+                skipSpaces()
+                value = when {
+                    consume('+') -> value + parseTerm()
+                    consume('-') -> value - parseTerm()
+                    else -> return value
+                }
+            }
+        }
+
+        private fun parseTerm(): Double {
+            var value = parseFactor()
+            while (true) {
+                skipSpaces()
+                value = when {
+                    consume('*') -> value * parseFactor()
+                    consume('/') -> {
+                        val divisor = parseFactor()
+                        if (divisor == 0.0) throw ArithmeticException("Division by zero")
+                        value / divisor
+                    }
+                    else -> return value
+                }
+            }
+        }
+
+        private fun parseFactor(): Double {
+            skipSpaces()
+            if (consume('+')) return parseFactor()
+            if (consume('-')) return -parseFactor()
+            if (consume('(')) {
+                val value = parseExpression()
+                skipSpaces()
+                require(consume(')')) { "Missing closing parenthesis" }
+                return value
+            }
+
+            val start = position
+            var hasDigit = false
+            while (position < source.length && source[position].isDigit()) {
+                position++
+                hasDigit = true
+            }
+            if (position < source.length && source[position] == '.') {
+                position++
+                while (position < source.length && source[position].isDigit()) {
+                    position++
+                    hasDigit = true
+                }
+            }
+            require(hasDigit) { "Expected a number" }
+            return source.substring(start, position).toDouble()
+        }
+
+        private fun consume(char: Char): Boolean {
+            if (position < source.length && source[position] == char) {
+                position++
+                return true
+            }
+            return false
+        }
+
+        private fun skipSpaces() {
+            while (position < source.length && source[position].isWhitespace()) position++
+        }
     }
 }
