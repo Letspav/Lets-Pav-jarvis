@@ -7,6 +7,7 @@ plugins {
 android {
     namespace = "ru.letspav.jarvis"
     compileSdk = 35
+    ndkVersion = "29.0.13113456"
 
     defaultConfig {
         applicationId = "ru.letspav.jarvis"
@@ -14,6 +15,29 @@ android {
         targetSdk = 35
         versionCode = 11
         versionName = "0.4.7"
+
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
+
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DANDROID_PLATFORM=android-26",
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_OPENMP=OFF",
+                    "-DGGML_LLAMAFILE=OFF",
+                    "-DLLAMA_OPENSSL=OFF"
+                )
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("../native/android/CMakeLists.txt")
+            version = "3.31.6"
+        }
     }
 
     buildFeatures {
