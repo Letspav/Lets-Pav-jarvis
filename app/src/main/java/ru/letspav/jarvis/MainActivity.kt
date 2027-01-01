@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -24,9 +25,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.foundation.Image
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,6 +63,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         speechEngine = TextToSpeech(this, this)
         setContent { JarvisScreen(onSpeak = { speak(it) }) }
@@ -222,7 +226,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Text(
-                    "JARVIS 0.3.0  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    "JARVIS 0.4.0  •  ЛОКАЛЬНЫЙ РЕЖИМ",
                     modifier = Modifier.fillMaxWidth(),
                     color = JarvisMuted,
                     style = MaterialTheme.typography.labelSmall
@@ -249,7 +253,11 @@ private fun Header() {
                 .border(1.dp, JarvisCyan.copy(alpha = 0.75f), CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text("✦", color = Color.White, style = MaterialTheme.typography.headlineMedium)
+            Image(
+                painter = painterResource(id = R.drawable.ic_jarvis_crown),
+                contentDescription = "LET'S PAV crown",
+                modifier = Modifier.size(43.dp)
+            )
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
