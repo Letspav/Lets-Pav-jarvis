@@ -7,6 +7,12 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+# Serialize builds so simultaneous pushes cannot race while saving the
+# persistent debug signing-key cache or Gradle caches.
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -34,7 +40,7 @@ jobs:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
 
       # Keep the Android debug signing key stable between CI runs.
-      # This allows APK updates to install over the previous CI build.
+      # This cache is a convenience, not a guaranteed permanent backup.
       - name: Restore persistent debug signing key
         uses: actions/cache@v4
         with:
