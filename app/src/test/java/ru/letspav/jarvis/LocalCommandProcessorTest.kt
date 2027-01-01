@@ -47,7 +47,7 @@ class LocalCommandProcessorTest {
     fun rejectsOverflowInsteadOfReturningInfinity() {
         assertEquals(
             "Слишком большое или некорректное число.",
-            LocalCommandProcessor.calculate("999999999999999999999999999999999999999999999999999999999")
+            LocalCommandProcessor.calculate("9".repeat(400))
         )
     }
 
@@ -65,7 +65,7 @@ class LocalCommandProcessorTest {
         assertTrue(greeting.contains("Я на связи"))
 
         val help = LocalCommandProcessor.reply("что умеешь")
-        assertTrue(help.contains("вычисления"))
+        assertTrue(help.contains("считать примеры"))
         assertTrue(help.contains("скобками"))
 
         val status = LocalCommandProcessor.reply("как дела")
