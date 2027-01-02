@@ -286,6 +286,9 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
         return nullptr;
     }
 
+    // Prompt tokens and generated answer tokens are separate counters.
+    // Reset after prompt evaluation so the UI never reports context tokens as output.
+    generation_tokens.store(0, std::memory_order_relaxed);
     llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (sampler == nullptr) {
         generation_stage.store(6, std::memory_order_relaxed);
