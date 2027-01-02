@@ -16,6 +16,25 @@ class LocalCommandProcessorTest {
     }
 
     @Test
+    fun supportsAdditionalSpokenOperatorFormsWithoutChangingOtherWords() {
+        assertEquals("Получилось: 15.", LocalCommandProcessor.calculate("5 х 3"))
+        assertEquals("Получилось: 15.", LocalCommandProcessor.calculate("5 умножь на 3"))
+        assertEquals("Получилось: 7.", LocalCommandProcessor.calculate("10 вычти 3"))
+        assertEquals("Получилось: 12.", LocalCommandProcessor.calculate("8 прибавь 4"))
+        assertNull(LocalCommandProcessor.calculate("хочу поговорить"))
+    }
+
+    @Test
+    fun malformedCalculatorRequestsNeverBecomeAiPrompts() {
+        assertTrue(LocalCommandProcessor.isCalculationRequest("посчитай 12 плюс"))
+        assertTrue(LocalCommandProcessor.isCalculationRequest("сколько будет 12 умножить на"))
+        assertEquals(
+            "Не разобрал выражение. Повтори пример целиком, не добавляя лишних действий.",
+            LocalCommandProcessor.reply("посчитай 12 плюс")
+        )
+    }
+
+    @Test
     fun supportsPrecedenceAndParentheses() {
         assertEquals("Получилось: 14.", LocalCommandProcessor.calculate("2+3*4"))
         assertEquals("Получилось: 20.", LocalCommandProcessor.calculate("(2+3)*4"))
