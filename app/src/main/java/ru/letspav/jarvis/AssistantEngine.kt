@@ -110,6 +110,12 @@ internal class LocalAssistantEngine : AssistantEngine {
         // should be immediate and must not spend CPU time on token generation.
         LocalCommandProcessor.calculate(question.lowercase(Locale.ROOT).trim())?.let { return it }
 
+        // Never let the language model invent or append arithmetic operations when
+        // a calculator request was recognized but its expression could not be parsed.
+        if (LocalCommandProcessor.isCalculationRequest(question)) {
+            return "Не разобрал выражение. Повтори пример целиком, не добавляя лишних действий."
+        }
+
         if (modelLoaded) {
             // Fast path: do not pre-tokenize the prompt in Kotlin or build a long context.
             // llama.cpp must tokenize once internally, but we avoid the previous duplicate
