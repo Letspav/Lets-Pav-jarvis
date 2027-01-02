@@ -150,11 +150,15 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     const uint32_t context_size = std::min(CONTEXT_LIMIT,
             static_cast<uint32_t>(llama_model_n_ctx_train(model)));
-    const int32_t max_tokens = std::clamp(requested_tokens, 1, 256);
-    if (prompt_tokens.size() + static_cast<size_t>(max_tokens) > context_size) {
-        log_info("Prompt leaves insufficient room for generation.");
+    if (prompt_tokens.size() >= static_cast<size_t>(context_size)) {
+        log_info("Prompt fills the entire context window.");
         return nullptr;
     }
+
+    const int32_t requested_limit = std::clamp(requested_tokens, 1, 256);
+    const uint32_t remaining_context = context_size - static_cast<uint32_t>(prompt_tokens.size());
+    const int32_t generation_limit = static_cast<int32_t>(
+            std::min<uint32_t>(static_cast<uint32_t>(requested_limit), remaining_context));
 
     llama_memory_clear(llama_get_memory(context), true);
     if (!process_prompt(context, prompt_tokens)) {
@@ -177,7 +181,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     std::string output;
     bool success = true;
-    for (int32_t generated = 0; generated < max_tokens; ++generated) {
+    for (int32_t generated = 0; generated < generation_limit; ++generated) {
         const llama_token token = llama_sampler_sample(sampler, context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 
