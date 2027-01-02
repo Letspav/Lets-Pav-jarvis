@@ -47,6 +47,11 @@ internal object LlamaNative {
             runCatching { nativeGenerate(prompt, maxTokens) }.getOrNull()
         }
 
+    suspend fun generationError(): String? = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext availabilityMessage()
+        runCatching { nativeLastError() }.getOrNull()
+    }
+
     suspend fun unloadModel() = withContext(Dispatchers.IO) {
         if (loadLibraryIfAvailable()) runCatching { nativeUnloadModel() }
     }
@@ -57,6 +62,8 @@ internal object LlamaNative {
     external fun nativeLoadModel(absolutePath: String): Int
 
     external fun nativeGenerate(prompt: String, maxTokens: Int): String?
+
+    external fun nativeLastError(): String
 
     external fun nativeUnloadModel()
 }
