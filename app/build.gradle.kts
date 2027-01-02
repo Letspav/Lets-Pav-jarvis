@@ -11,6 +11,14 @@ android {
     compileSdk = 35
     ndkVersion = "29.0.13113456"
 
+    buildTypes {
+        getByName("debug") {
+            // Install preview builds alongside the user's existing app until its signing key is recovered.
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+        }
+    }
+
     defaultConfig {
         applicationId = "ru.letspav.jarvis"
         minSdk = 26
