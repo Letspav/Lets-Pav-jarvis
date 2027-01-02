@@ -50,6 +50,7 @@ The app integration must run model loading and inference off the UI thread, coll
 6. Build a separate prototype APK or test target. Do not replace the current app or change its version code.
 7. Test on the actual device: model load/unload, first-token latency, tokens/sec, peak memory, heat, repeated requests, cancellation, app background/foreground, corrupted model, and low-memory failure.
 8. Keep local commands higher priority than LLM inference. If the model is absent or fails to load, the existing offline assistant must remain usable.
+9. JNI model loading and generation catch native allocation failures, release partial model state, and return controlled failures instead of allowing C++ exceptions to escape across JNI.
 
 ## Model candidate
 
