@@ -14,7 +14,7 @@
 namespace {
 constexpr char LOG_TAG[] = "JarvisLlama";
 constexpr uint32_t CONTEXT_LIMIT = 2048;
-constexpr uint32_t BATCH_LIMIT = 32;
+constexpr uint32_t BATCH_LIMIT = 64;
 
 std::mutex runtime_mutex;
 // Read independently from the UI thread; never wait for runtime_mutex.
