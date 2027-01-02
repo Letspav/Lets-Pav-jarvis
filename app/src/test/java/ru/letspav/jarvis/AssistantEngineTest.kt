@@ -28,6 +28,20 @@ class AssistantEngineTest {
     }
 
     @Test
+    fun defaultConversationContextKeepsOnlyOneShortRecentTurn() {
+        val turns = listOf(
+            ConversationTurn(ConversationRole.USER, "старый вопрос"),
+            ConversationTurn(ConversationRole.ASSISTANT, "старый ответ"),
+            ConversationTurn(ConversationRole.USER, "последний вопрос")
+        )
+
+        val result = ConversationContext.limit(turns)
+
+        assertEquals(1, result.size)
+        assertEquals("последний вопрос", result.single().content)
+    }
+
+    @Test
     fun conversationContextTruncatesLongTurnToCharacterBudget() {
         val turns = listOf(
             ConversationTurn(ConversationRole.USER, "старое"),
