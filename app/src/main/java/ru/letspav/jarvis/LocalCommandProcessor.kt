@@ -12,7 +12,7 @@ internal object LocalCommandProcessor {
     fun capabilitiesReply(question: String, memory: List<String> = emptyList()): String? {
         val normalized = question.lowercase(Locale.ROOT).trim()
             .replace(Regex("[!?.,]+$"), "")
-            .replace(Regex("\\s+"), " ")
+            .replace(Regex("\s+"), " ")
 
         // Жора's own name is fixed application identity, not a model-generated fact.
         if (normalized in setOf("как тебя зовут", "как тебя называть", "твое имя", "твоё имя", "кто ты")) {
@@ -57,7 +57,7 @@ internal object LocalCommandProcessor {
             val asksForName = normalized in setOf("как меня зовут", "мое имя", "моё имя")
             if (asksForName) {
                 val savedName = memory.asReversed().firstNotNullOfOrNull { fact ->
-                    Regex("""(?:меня зовут|мо[её] имя)\\s+([^.!?,\\n]+)""", RegexOption.IGNORE_CASE)
+                    Regex("""(?:меня зовут|мо[её] имя)\s+([^.!?,\n]+)""", RegexOption.IGNORE_CASE)
                         .find(fact)?.groupValues?.get(1)?.trim()
                 }
                 if (!savedName.isNullOrBlank()) return "Тебя зовут $savedName."
