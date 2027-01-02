@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <new>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -150,6 +151,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeSystemInfo(JNIEnv * env, jobject) {
 extern "C"
 JNIEXPORT jint JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstring model_path) {
+    try {
     if (model_path == nullptr) return 1;
 
     std::string path_copy;
@@ -186,6 +188,17 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
 
     log_info("Model and low-memory context loaded.");
     return 0;
+    } catch (const std::bad_alloc &) {
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        release_locked();
+        log_info("Model load failed: out of memory.");
+        return 4;
+    } catch (...) {
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        release_locked();
+        log_info("Model load failed: unexpected native exception.");
+        return 5;
+    }
 }
 
 extern "C"
@@ -199,6 +212,7 @@ extern "C"
 JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
         JNIEnv * env, jobject, jstring prompt, jint max_tokens) {
+    try {
     if (prompt == nullptr || max_tokens <= 0) return env->NewStringUTF("");
 
     std::string input;
@@ -308,4 +322,15 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     llama_sampler_free(sampler);
     llama_memory_clear(llama_get_memory(context), true);
     return utf8_to_java_string(env, output);
+    } catch (const std::bad_alloc &) {
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        if (context != nullptr) llama_memory_clear(llama_get_memory(context), true);
+        log_info("Generation failed: out of memory.");
+        return env->NewStringUTF("");
+    } catch (...) {
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        if (context != nullptr) llama_memory_clear(llama_get_memory(context), true);
+        log_info("Generation failed: unexpected native exception.");
+        return env->NewStringUTF("");
+    }
 }
