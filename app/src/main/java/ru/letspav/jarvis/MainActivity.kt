@@ -96,6 +96,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         speechEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
+                if (utteranceId != activeSpeechId) return
                 speechStartCallback?.invoke()
                 speechStartCallback = null
             }
