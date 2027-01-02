@@ -14,7 +14,7 @@ android {
     buildTypes {
         getByName("debug") {
             // Install preview builds alongside the user's existing app until its signing key is recovered; each preview uses a unique package ID.
-            applicationIdSuffix = ".preview7"
+            applicationIdSuffix = ".preview8"
             versionNameSuffix = "-preview"
         }
     }
@@ -23,7 +23,7 @@ android {
         applicationId = "ru.letspav.jarvis"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
+        versionCode = 14
         versionName = "0.4.8"
 
         ndk {
