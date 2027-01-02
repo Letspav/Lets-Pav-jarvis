@@ -47,11 +47,11 @@ internal object ConversationContext {
  * Oldest context is discarded first; the system prompt and current question remain intact.
  */
 internal object PromptContextBudget {
-    fun fit(
+    suspend fun fit(
         memory: List<String>,
         conversation: List<ConversationTurn>,
         maxPromptTokens: Int,
-        tokenCount: (String) -> Int,
+        tokenCount: suspend (String) -> Int,
         buildPrompt: (List<String>, List<ConversationTurn>) -> String
     ): String? {
         if (maxPromptTokens <= 0) return null
