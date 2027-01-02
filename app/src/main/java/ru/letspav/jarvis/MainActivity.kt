@@ -621,6 +621,7 @@ private suspend fun handleQuestion(
     var speechStarted = false
     var spokenCharacters = 0
     var latestStreamedText = ""
+    val spokenChunks = mutableListOf<String>()
     val rawAnswer = assistantEngine.respond(
         question,
         conversation,
@@ -657,6 +658,7 @@ private suspend fun handleQuestion(
                 val chunk = partial.substring(spokenCharacters, chunkEnd).trim()
                 if (chunk.isNotBlank()) {
                     if (speechStarted) onSpeakQueued(chunk) else onSpeak(chunk)
+                    spokenChunks.add(chunk)
                     speechStarted = true
                 }
                 spokenCharacters = chunkEnd
@@ -666,9 +668,23 @@ private suspend fun handleQuestion(
     val answer = ThinkingTextFilter.clean(rawAnswer)
     messages[assistantMessageIndex] = ChatMessage(answer, false)
     val canAppendFinal = answer.startsWith(latestStreamedText)
-    val remainingSpeech = if (canAppendFinal) answer.drop(spokenCharacters).trim() else answer
+    // If the model revises its final snapshot, never replay the whole answer.
+    // Resume after the last chunk already handed to Android TTS when it can be
+    // located in the final text; otherwise prefer silence over duplicate speech.
+    val finalSpeechOffset = when {
+        canAppendFinal -> spokenCharacters
+        spokenChunks.isEmpty() -> 0
+        else -> {
+            val lastChunk = spokenChunks.last().trim()
+            val lastChunkEnd = answer.lastIndexOf(lastChunk).let {
+                if (it >= 0) it + lastChunk.length else -1
+            }
+            if (lastChunkEnd >= 0) lastChunkEnd else answer.length
+        }
+    }
+    val remainingSpeech = answer.drop(finalSpeechOffset).trim()
     if (remainingSpeech.isNotBlank()) {
-        if (canAppendFinal && speechStarted) onSpeakQueued(remainingSpeech) else onSpeak(remainingSpeech)
+        if (speechStarted) onSpeakQueued(remainingSpeech) else onSpeak(remainingSpeech)
     }
 }
 
