@@ -71,7 +71,7 @@ bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt, std:
     if (capacity <= 0 || capacity > static_cast<int32_t>(CONTEXT_LIMIT)) return false;
     tokens.resize(static_cast<size_t>(capacity));
     const int32_t count = llama_tokenize(vocab, prompt.c_str(),
-            static_cast<int32_t>(prompt.size()), tokens.data(), capacity, true, false);
+            static_cast<int32_t>(prompt.size()), tokens.data(), capacity, true, true);
     if (count <= 0) return false;
     tokens.resize(static_cast<size_t>(count));
     return true;
