@@ -87,13 +87,13 @@ internal object LlamaNative {
     suspend fun generationStageMessage(): String = withContext(Dispatchers.IO) {
         if (!loadLibraryIfAvailable()) return@withContext "Нативный движок недоступен"
         val stage = runCatching { nativeGenerationStage() }.getOrDefault(0)
-        val generated = if (stage == 4) {
+        val generated = if (stage == 3 || stage == 4) {
             runCatching { nativeGeneratedTokens() }.getOrDefault(0)
         } else 0
         when (stage) {
             1 -> "Подготовка запроса…"
             2 -> "Токенизация запроса…"
-            3 -> "Обработка входного текста моделью…"
+            3 -> "Обработка входного текста: токенов $generated…"
             4 -> "Генерация ответа… токенов: $generated"
             5 -> "Генерация завершена, готовлю ответ…"
             6 -> "Ошибка на этапе генерации"
