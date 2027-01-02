@@ -14,14 +14,14 @@ internal object LocalCommandProcessor {
         val trimmed = question.trim()
         if (trimmed.length < 7 || !trimmed.regionMatches(0, "запомни", 0, 7, ignoreCase = true)) return null
         if (trimmed.length > 7 && !trimmed[7].isWhitespace() && trimmed[7] != ':' && trimmed[7] != ',') return null
-        val fact = trimmed.substring(7).trimStart(' ', '\\t', ':', ',').trim().trimEnd('.', '!')
+        val fact = trimmed.substring(7).trimStart(' ', '\t', ':', ',').trim().trimEnd('.', '!')
         return fact.takeIf { it.isNotBlank() }
     }
 
     fun capabilitiesReply(question: String, memory: List<String> = emptyList()): String? {
         val normalized = question.lowercase(Locale.ROOT).trim()
             .replace(Regex("[!?.,]+$"), "")
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("\\s+"), " ")
 
         // Жора's own name is fixed application identity, not a model-generated fact.
         if (normalized in setOf("как тебя зовут", "как тебя называть", "твое имя", "твоё имя", "кто ты")) {
