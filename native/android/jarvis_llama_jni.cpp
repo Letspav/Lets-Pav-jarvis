@@ -6,6 +6,7 @@
 #include <limits>
 #include <new>
 #include <mutex>
+#include <memory>
 #include <string>
 #include <vector>
 #include <unistd.h>
@@ -49,6 +50,7 @@ bool java_string_to_utf8(JNIEnv * env, jstring value, std::string & output) {
     const jchar * chars = env->GetStringChars(value, nullptr);
     if (chars == nullptr) return false;
 
+    try {
     output.clear();
     output.reserve(static_cast<size_t>(length) * 3);
     for (jsize i = 0; i < length; ++i) {
@@ -78,6 +80,10 @@ bool java_string_to_utf8(JNIEnv * env, jstring value, std::string & output) {
             output.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
             output.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
         }
+    }
+    } catch (...) {
+        env->ReleaseStringChars(value, chars);
+        throw;
     }
     env->ReleaseStringChars(value, chars);
     return true;
@@ -281,18 +287,18 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
         }
     }
 
-    llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    std::unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
+            llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
     if (sampler == nullptr) {
         llama_memory_clear(llama_get_memory(context), true);
         return env->NewStringUTF("");
     }
     llama_sampler * greedy = llama_sampler_init_greedy();
     if (greedy == nullptr) {
-        llama_sampler_free(sampler);
         llama_memory_clear(llama_get_memory(context), true);
         return env->NewStringUTF("");
     }
-    llama_sampler_chain_add(sampler, greedy);
+    llama_sampler_chain_add(sampler.get(), greedy);
 
     std::string output;
     const int32_t generation_limit = std::min(static_cast<int32_t>(max_tokens), 256);
@@ -301,7 +307,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     char piece[256];
 
     for (int32_t i = 0; i < generation_limit && token_count + i < ctx_limit; ++i) {
-        const llama_token token = llama_sampler_sample(sampler, context, -1);
+        const llama_token token = llama_sampler_sample(sampler.get(), context, -1);
         if (token == eos || token == eot) break;
 
         int32_t piece_size = llama_token_to_piece(vocab, token, piece,
@@ -319,7 +325,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
         if (llama_decode(context, batch) != 0) break;
     }
 
-    llama_sampler_free(sampler);
+    sampler.reset();
     llama_memory_clear(llama_get_memory(context), true);
     return utf8_to_java_string(env, output);
     } catch (const std::bad_alloc &) {
