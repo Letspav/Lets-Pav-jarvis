@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.shape.CircleShape
@@ -545,7 +546,9 @@ private fun MessageBubble(message: ChatMessage) {
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(message.text, color = JarvisText, style = MaterialTheme.typography.bodyLarge)
+                SelectionContainer {
+                    Text(message.text, color = JarvisText, style = MaterialTheme.typography.bodyLarge)
+                }
             }
         }
     }
