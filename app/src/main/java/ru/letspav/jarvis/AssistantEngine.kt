@@ -102,6 +102,10 @@ internal class LocalAssistantEngine : AssistantEngine {
         personalityInstruction: String,
         onPartial: (String) -> Unit
     ): String {
+        // Keep simple identity/capability questions deterministic: tiny local models can invert
+        // speaker roles and answer about the user instead of themselves.
+        LocalCommandProcessor.capabilitiesReply(question)?.let { return it }
+
         // Handle arithmetic locally before invoking the language model. Exact calculations
         // should be immediate and must not spend CPU time on token generation.
         LocalCommandProcessor.calculate(question.lowercase(Locale.ROOT).trim())?.let { return it }
