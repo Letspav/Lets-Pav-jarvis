@@ -116,7 +116,8 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var personalityLabel by remember { mutableStateOf(ZhoraPersonality.currentTitle(context)) }
     var isImportingModel by remember { mutableStateOf(false) }
     var isPickingModel by remember { mutableStateOf(false) }
-    var isSavingHistory by remember { mutableStateOf(false) }
+    var isPickingHistory by remember { mutableStateOf(false) }
+    var isWritingHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isResponding by remember { mutableStateOf(false) }
     val messages = remember {
@@ -168,25 +169,31 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
+        // The document picker has returned. Clear the picker state immediately, before
+        // starting any IO, so a delayed/cancelled coroutine cannot leave the button stuck.
+        isPickingHistory = false
         if (uri == null) {
-            isSavingHistory = false
-        } else {
+            exportStatus = "Сохранение отменено"
+        } else if (!isWritingHistory) {
             val snapshot = messages.toList()
+            isWritingHistory = true
+            exportStatus = "Записываю историю в выбранный файл…"
             scope.launch {
-                exportStatus = "Сохраняю историю…"
-                val result = runCatching {
+                try {
                     withContext(Dispatchers.IO) {
-                        val output = context.contentResolver.openOutputStream(uri)
-                            ?: error("Не удалось открыть файл для записи")
+                        val output = context.contentResolver.openOutputStream(uri, "wt")
+                            ?: error("Android не открыл выбранный файл для записи")
                         output.use {
                             it.write(ChatHistoryExport.format(snapshot).toByteArray(Charsets.UTF_8))
                             it.flush()
                         }
                     }
+                    exportStatus = "История сохранена в выбранный файл"
+                } catch (error: Exception) {
+                    exportStatus = "Ошибка сохранения: " + (error.message ?: "неизвестная ошибка")
+                } finally {
+                    isWritingHistory = false
                 }
-                val failure = result.exceptionOrNull()?.message ?: "неизвестная ошибка"
-                exportStatus = if (result.isSuccess) "История сохранена в файл" else "Ошибка сохранения: $failure"
-                isSavingHistory = false
             }
         }
     }
@@ -329,14 +336,14 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Button(
-                    enabled = !isSavingHistory && !isImportingModel,
+                    enabled = !isPickingHistory && !isWritingHistory && !isImportingModel,
                     onClick = {
                         exportStatus = ""
-                        isSavingHistory = true
+                        isPickingHistory = true
                         try {
                             exportLauncher.launch("lets-pav-jarvis-history.txt")
                         } catch (error: Exception) {
-                            isSavingHistory = false
+                            isPickingHistory = false
                             exportStatus = "Не удалось открыть сохранение: " + (error.message ?: "ошибка Android")
                         }
                     },
@@ -347,7 +354,14 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                         contentColor = JarvisCyan
                     )
                 ) {
-                    Text(if (isSavingHistory) "Сохранение…" else "Сохранить историю в файл", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        when {
+                            isPickingHistory -> "Выбери место сохранения…"
+                            isWritingHistory -> "Записываю файл…"
+                            else -> "Сохранить историю в файл"
+                        },
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 if (exportStatus.isNotEmpty()) {
                     Text(exportStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
