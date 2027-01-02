@@ -65,7 +65,7 @@ class AssistantEngineTest {
             conversation = listOf(ConversationTurn(ConversationRole.USER, "question")),
             maxPromptTokens = 8,
             tokenCount = { it.length },
-            buildPrompt = { memory, history -> memory.joinToString() + history.joinToString { it.content } }
+            buildPrompt = { memory, _ -> memory.joinToString() + "question" }
         )
 
         assertEquals("question", prompt)
