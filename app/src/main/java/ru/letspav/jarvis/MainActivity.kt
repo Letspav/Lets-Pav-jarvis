@@ -49,6 +49,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
 internal data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -113,6 +115,8 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var modelStatus by remember { mutableStateOf(assistantEngine.status()) }
     var personalityLabel by remember { mutableStateOf(ZhoraPersonality.currentTitle(context)) }
     var isImportingModel by remember { mutableStateOf(false) }
+    var isPickingModel by remember { mutableStateOf(false) }
+    var isSavingHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isResponding by remember { mutableStateOf(false) }
     val messages = remember {
@@ -134,12 +138,14 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     val modelPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        isPickingModel = false
         if (uri != null && !isImportingModel) {
+            isImportingModel = true
             scope.launch {
-                isImportingModel = true
                 modelStatus = "Копирую файл модели в память приложения…"
                 try {
                     val modelFile = LocalModelStore.importModel(context, uri)
+                    modelStatus = "Файл скопирован. Загружаю модель…"
                     assistantEngine.loadModel(modelFile.absolutePath)
                     modelStatus = assistantEngine.status()
                 } catch (error: Exception) {
@@ -162,13 +168,26 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/plain")
     ) { uri ->
-        if (uri != null) {
-            val result = runCatching {
-                val output = context.contentResolver.openOutputStream(uri)
-                    ?: error("Не удалось открыть файл для записи")
-                output.use { it.write(ChatHistoryExport.format(messages.toList()).toByteArray(Charsets.UTF_8)) }
+        if (uri == null) {
+            isSavingHistory = false
+        } else {
+            val snapshot = messages.toList()
+            scope.launch {
+                exportStatus = "Сохраняю историю…"
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: error("Не удалось открыть файл для записи")
+                        output.use {
+                            it.write(ChatHistoryExport.format(snapshot).toByteArray(Charsets.UTF_8))
+                            it.flush()
+                        }
+                    }
+                }
+                val failure = result.exceptionOrNull()?.message ?: "неизвестная ошибка"
+                exportStatus = if (result.isSuccess) "История сохранена в файл" else "Ошибка сохранения: $failure"
+                isSavingHistory = false
             }
-            exportStatus = if (result.isSuccess) "История сохранена в файл" else "Не удалось сохранить историю"
         }
     }
 
@@ -271,8 +290,17 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 )
 
                 Button(
-                    enabled = !isImportingModel && !isResponding,
-                    onClick = { modelPicker.launch(arrayOf("application/octet-stream", "*/*")) },
+                    enabled = !isPickingModel && !isImportingModel && !isResponding,
+                    onClick = {
+                        isPickingModel = true
+                        modelStatus = "Открываю выбор файла модели…"
+                        try {
+                            modelPicker.launch(arrayOf("application/octet-stream", "*/*"))
+                        } catch (error: Exception) {
+                            isPickingModel = false
+                            modelStatus = "Не удалось открыть выбор файла: " + (error.message ?: "ошибка Android")
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(42.dp),
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -282,6 +310,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 ) {
                     Text(
                         when {
+                            isPickingModel -> "Выбери файл модели…"
                             isImportingModel -> "Загрузка модели…"
                             modelStatus.contains("локальная ИИ-модель загружена", ignoreCase = true) ->
                                 "Модель активна · выбрать другую"
@@ -300,9 +329,16 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Button(
+                    enabled = !isSavingHistory && !isImportingModel,
                     onClick = {
                         exportStatus = ""
-                        exportLauncher.launch("lets-pav-jarvis-history.txt")
+                        isSavingHistory = true
+                        try {
+                            exportLauncher.launch("lets-pav-jarvis-history.txt")
+                        } catch (error: Exception) {
+                            isSavingHistory = false
+                            exportStatus = "Не удалось открыть сохранение: " + (error.message ?: "ошибка Android")
+                        }
                     },
                     modifier = Modifier.fillMaxWidth().height(42.dp),
                     shape = RoundedCornerShape(14.dp),
@@ -311,7 +347,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                         contentColor = JarvisCyan
                     )
                 ) {
-                    Text("Сохранить историю в файл", fontWeight = FontWeight.SemiBold)
+                    Text(if (isSavingHistory) "Сохранение…" else "Сохранить историю в файл", fontWeight = FontWeight.SemiBold)
                 }
                 if (exportStatus.isNotEmpty()) {
                     Text(exportStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
