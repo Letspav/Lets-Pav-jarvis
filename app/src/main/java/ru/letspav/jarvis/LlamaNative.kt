@@ -64,7 +64,7 @@ internal object LlamaNative {
                     lastText = current
                     onPartial(current)
                 }
-                delay(120)
+                delay(70)
             }
             val result = generation.await()
             if (!result.isNullOrEmpty() && result != lastText) onPartial(result)
