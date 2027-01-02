@@ -190,6 +190,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                         isResponding = true
                         try {
                             handleQuestion(context, recognized, messages, assistantEngine, onSpeak)
+                            modelStatus = assistantEngine.status()
                         } catch (_: Exception) {
                             messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
                         } finally {
@@ -280,11 +281,23 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     )
                 ) {
                     Text(
-                        if (isImportingModel) "Загрузка модели…" else "Выбрать локальную ИИ-модель (.gguf)",
+                        when {
+                            isImportingModel -> "Загрузка модели…"
+                            modelStatus.contains("локальная ИИ-модель загружена", ignoreCase = true) ->
+                                "Модель активна · выбрать другую"
+                            else -> "Выбрать локальную ИИ-модель (.gguf)"
+                        },
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 Text(modelStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
+                if (modelStatus.contains("локальная ИИ-модель загружена", ignoreCase = true)) {
+                    Text(
+                        "Модель уже сохранена в памяти приложения и активна. Кнопка выше нужна только для замены модели.",
+                        color = JarvisCyan,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
 
                 Button(
                     onClick = {
@@ -342,6 +355,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                                     isResponding = true
                                     try {
                                         handleQuestion(context, question, messages, assistantEngine, onSpeak)
+                                        modelStatus = assistantEngine.status()
                                     } catch (_: Exception) {
                                         messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
                                     } finally {
