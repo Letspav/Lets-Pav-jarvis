@@ -18,6 +18,7 @@ std::mutex runtime_mutex;
 llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_initialized = false;
+std::string last_error = "Нет данных о последней генерации.";
 
 void log_info(const char * message) {
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", message);
@@ -132,19 +133,35 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
 extern "C"
 JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text, jint requested_tokens) {
-    if (prompt_text == nullptr) return nullptr;
+    if (prompt_text == nullptr) {
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        last_error = "Пустой запрос: JNI получил null.";
+        return nullptr;
+    }
     const char * chars = env->GetStringUTFChars(prompt_text, nullptr);
-    if (chars == nullptr) return nullptr;
+    if (chars == nullptr) {
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        last_error = "Не удалось прочитать текст запроса из Android.";
+        return nullptr;
+    }
     const std::string prompt(chars);
     env->ReleaseStringUTFChars(prompt_text, chars);
 
     std::lock_guard<std::mutex> lock(runtime_mutex);
-    if (model == nullptr || context == nullptr || prompt.empty()) return nullptr;
+    if (model == nullptr || context == nullptr) {
+        last_error = "Нативная модель или контекст не загружены.";
+        return nullptr;
+    }
+    if (prompt.empty()) {
+        last_error = "Текст запроса пуст.";
+        return nullptr;
+    }
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     std::vector<llama_token> prompt_tokens;
     if (!tokenize_prompt(vocab, prompt, prompt_tokens)) {
         log_info("Prompt tokenization failed or exceeded context limit.");
+        last_error = "Токенизация запроса не удалась или запрос превышает лимит контекста 2048 токенов.";
         return nullptr;
     }
 
@@ -152,6 +169,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
             static_cast<uint32_t>(llama_model_n_ctx_train(model)));
     if (prompt_tokens.size() >= static_cast<size_t>(context_size)) {
         log_info("Prompt fills the entire context window.");
+        last_error = "Запрос занял всё окно контекста модели; для ответа не осталось места.";
         return nullptr;
     }
 
@@ -163,11 +181,15 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     llama_memory_clear(llama_get_memory(context), true);
     if (!process_prompt(context, prompt_tokens)) {
         log_info("Prompt evaluation failed.");
+        last_error = "llama.cpp не смог обработать входной запрос (prompt evaluation).";
         return nullptr;
     }
 
     llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
-    if (sampler == nullptr) return nullptr;
+    if (sampler == nullptr) {
+        last_error = "Не удалось создать sampler для генерации.";
+        return nullptr;
+    }
     llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
     llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.70f));
@@ -176,6 +198,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     llama_batch_ext * batch = llama_batch_ext_init(context);
     if (batch == nullptr) {
         llama_sampler_free(sampler);
+        last_error = "Не удалось выделить batch для генерации.";
         return nullptr;
     }
 
@@ -208,7 +231,12 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     llama_batch_ext_free(batch);
     llama_sampler_free(sampler);
-    if (!success || output.empty()) return nullptr;
+    if (!success || output.empty()) {
+        last_error = !success ? "Ошибка декодирования токена во время генерации." :
+                "Модель завершила генерацию без текста (пустой вывод или EOG первым токеном).";
+        return nullptr;
+    }
+    last_error.clear();
     return env->NewStringUTF(output.c_str());
 }
 
@@ -217,4 +245,11 @@ JNIEXPORT void JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeUnloadModel(JNIEnv *, jobject) {
     std::lock_guard<std::mutex> lock(runtime_mutex);
     release_locked();
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeLastError(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    return env->NewStringUTF(last_error.c_str());
 }
