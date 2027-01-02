@@ -66,6 +66,23 @@ class PersonalFactGuardTest {
     }
 
     @Test
+    fun rememberCommandAcceptsCommaColonAndSpaceSeparators() {
+        val commands = listOf(
+            "Запомни, меня зовут Павел" to "меня зовут Павел",
+            "Запомни: меня зовут Павел" to "меня зовут Павел",
+            "Запомни меня зовут Павел" to "меня зовут Павел"
+        )
+        commands.forEach { (command, expected) ->
+            assertTrue(
+                "Remember command should be parsed: $command",
+                LocalCommandProcessor.rememberFactFromCommand(command) == expected
+            )
+        }
+        assertTrue(LocalCommandProcessor.rememberFactFromCommand("запомнить меня зовут Павел") == null)
+        assertTrue(LocalCommandProcessor.rememberFactFromCommand("запомни") == null)
+    }
+
+    @Test
     fun savedUserNameIsReturnedInsteadOfGenericRefusal() {
         val memory = listOf("меня зовут Павел")
         val answer = LocalCommandProcessor.capabilitiesReply("Как меня зовут?", memory)
