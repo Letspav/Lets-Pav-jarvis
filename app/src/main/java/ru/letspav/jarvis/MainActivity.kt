@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Bundle
+import java.io.File
+import java.util.UUID
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -39,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -53,7 +57,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
-internal data class ChatMessage(val text: String, val fromUser: Boolean)
+internal data class ChatMessage(
+    val text: String,
+    val fromUser: Boolean,
+    val attachments: List<String> = emptyList()
+)
+
+private data class PendingAttachment(val displayName: String, val storedName: String)
 
 internal object ChatHistoryExport {
     fun format(messages: List<ChatMessage>): String = buildString {
@@ -142,7 +152,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 @Composable
 private fun JarvisScreen(
     onSpeak: (String) -> Unit,
-    onSpeakQueued: (String) -> Unit
+    onSpeakQueued: (String) -> Unit,
+    attachmentNames: List<String> = emptyList()
 ) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
@@ -170,6 +181,49 @@ private fun JarvisScreen(
     }
     val listState = rememberLazyListState()
     var exportStatus by remember { mutableStateOf("") }
+    val pendingAttachments = remember { mutableStateListOf<PendingAttachment>() }
+    var isPickingAttachments by remember { mutableStateOf(false) }
+    var attachmentStatus by remember { mutableStateOf("") }
+
+    val attachmentPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        isPickingAttachments = false
+        if (uris.isNotEmpty()) {
+            scope.launch {
+                attachmentStatus = "Добавляю вложения…"
+                val added = withContext(Dispatchers.IO) {
+                    uris.mapNotNull { uri ->
+                        try {
+                            val displayName = context.contentResolver.query(
+                                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                            )?.use { cursor ->
+                                if (cursor.moveToFirst()) cursor.getString(0) else null
+                            } ?: "файл"
+                            val safeName = displayName
+                                .replace(Regex("[^A-Za-zА-Яа-яЁё0-9._ -]"), "_")
+                                .take(100)
+                            val storedName = UUID.randomUUID().toString() + "_" + safeName
+                            val directory = File(context.filesDir, "chat_attachments").apply { mkdirs() }
+                            val target = File(directory, storedName)
+                            context.contentResolver.openInputStream(uri)?.use { input ->
+                                target.outputStream().use { output -> input.copyTo(output) }
+                            } ?: error("Не удалось открыть файл")
+                            PendingAttachment(displayName, storedName)
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+                pendingAttachments.addAll(added)
+                attachmentStatus = if (added.size == uris.size) {
+                    "Добавлено файлов: ${added.size}"
+                } else {
+                    "Добавлено ${added.size} из ${uris.size}. Некоторые файлы не удалось прочитать."
+                }
+            }
+        }
+    }
 
     val modelPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -322,14 +376,57 @@ private fun JarvisScreen(
                     }
                 }
 
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
+                if (pendingAttachments.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "Вложения: " + pendingAttachments.joinToString { it.displayName },
+                            color = JarvisCyan,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                        TextButton(onClick = {
+                            pendingAttachments.forEach {
+                                File(File(context.filesDir, "chat_attachments"), it.storedName).delete()
+                            }
+                            pendingAttachments.clear()
+                            attachmentStatus = "Вложения удалены"
+                        }) { Text("Убрать вложения") }
+                    }
+                }
+                if (attachmentStatus.isNotEmpty()) {
+                    Text(attachmentStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
+                }
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Сообщение для Жоры", color = JarvisMuted) },
-                    maxLines = 3,
-                    shape = RoundedCornerShape(18.dp)
-                )
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        enabled = !isPickingAttachments && !isResponding,
+                        onClick = {
+                            isPickingAttachments = true
+                            try {
+                                attachmentPicker.launch(arrayOf("*/*"))
+                            } catch (error: Exception) {
+                                isPickingAttachments = false
+                                attachmentStatus = "Не удалось открыть файлы: " + (error.message ?: "ошибка Android")
+                            }
+                        },
+                        modifier = Modifier.size(54.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF153C55),
+                            contentColor = JarvisCyan
+                        )
+                    ) { Text("＋", style = MaterialTheme.typography.titleLarge) }
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Сообщение для Жоры", color = JarvisMuted) },
+                        maxLines = 3,
+                        shape = RoundedCornerShape(18.dp)
+                    )
+                }
 
                 Button(
                     enabled = !isPickingModel && !isImportingModel && !isResponding,
@@ -434,13 +531,28 @@ private fun JarvisScreen(
                     Button(
                         enabled = !isResponding,
                         onClick = {
-                            val question = input.trim()
+                            val typedText = input.trim()
+                            val attachments = pendingAttachments.toList()
+                            val question = buildString {
+                                if (typedText.isNotEmpty()) append(typedText)
+                                if (attachments.isNotEmpty()) {
+                                    if (isNotEmpty()) append("\n")
+                                    append("Прикреплены файлы: ")
+                                    append(attachments.joinToString { it.displayName })
+                                    append(". Пока я могу сохранить вложения, но не умею анализировать изображения и содержимое документов.")
+                                }
+                            }
                             if (question.isNotEmpty() && !isResponding) {
                                 scope.launch {
                                     isResponding = true
                                     try {
-                                        handleQuestion(context, question, messages, assistantEngine, onSpeak, onSpeakQueued)
+                                        handleQuestion(
+                                            context, question, messages, assistantEngine, onSpeak, onSpeakQueued,
+                                            attachments.map { it.storedName }
+                                        )
                                         modelStatus = assistantEngine.status()
+                                        pendingAttachments.clear()
+                                        attachmentStatus = ""
                                     } catch (_: Exception) {
                                         messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
                                     } finally {
@@ -549,6 +661,13 @@ private fun MessageBubble(message: ChatMessage) {
                 SelectionContainer {
                     Text(message.text, color = JarvisText, style = MaterialTheme.typography.bodyLarge)
                 }
+                message.attachments.forEach { storedName ->
+                    Text(
+                        "📎 " + storedName.substringAfter('_', storedName),
+                        color = JarvisCyan,
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
         }
     }
@@ -621,7 +740,7 @@ private suspend fun handleQuestion(
         return
     }
 
-    messages.add(ChatMessage(question, true))
+    messages.add(ChatMessage(question, true, attachmentNames))
     val previousTurns = messages.dropLast(1).map { message ->
         ConversationTurn(
             role = if (message.fromUser) ConversationRole.USER else ConversationRole.ASSISTANT,
@@ -680,7 +799,14 @@ private object LocalChatHistory {
                     val item = array.optJSONObject(index) ?: continue
                     val text = item.optString("text")
                     if (text.isNotBlank()) {
-                        add(ChatMessage(text, item.optBoolean("fromUser", false)))
+                        val attachmentArray = item.optJSONArray("attachments") ?: org.json.JSONArray()
+                        val attachments = buildList {
+                            for (attachmentIndex in 0 until attachmentArray.length()) {
+                                val name = attachmentArray.optString(attachmentIndex)
+                                if (name.isNotBlank()) add(name)
+                            }
+                        }
+                        add(ChatMessage(text, item.optBoolean("fromUser", false), attachments))
                     }
                 }
             }.takeLast(MAX_MESSAGES)
@@ -697,6 +823,7 @@ private object LocalChatHistory {
                     org.json.JSONObject()
                         .put("text", message.text)
                         .put("fromUser", message.fromUser)
+                        .put("attachments", org.json.JSONArray(message.attachments))
                 )
             }
             context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
