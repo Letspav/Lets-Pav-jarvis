@@ -5,18 +5,27 @@ import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
 import java.io.File
-import java.io.FileOutputStream
 import java.io.FileInputStream
+import java.io.FileOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Imports a user-selected GGUF model into app-private storage. No network access. */
 internal object LocalModelStore {
     private const val MODEL_NAME = "jarvis-model.gguf"
+    private const val BACKUP_NAME = "$MODEL_NAME.bak"
+    private const val SAFETY_MARGIN_BYTES = 32L * 1024L * 1024L
 
-    fun existingModel(context: Context): File? =
-        File(File(context.filesDir, "models"), MODEL_NAME).takeIf { it.isFile && it.length() > 0L }
+    fun existingModel(context: Context): File? {
+        val modelsDir = File(context.filesDir, "models")
+        recoverInterruptedCommit(modelsDir)
+        return File(modelsDir, MODEL_NAME).takeIf { it.isFile && it.length() > 0L }
+    }
 
+    /**
+     * Copies and validates a candidate without touching the currently installed model.
+     * The caller loads this staged file before [commitStagedModel] replaces the stable file.
+     */
     suspend fun importModel(context: Context, uri: Uri): File = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         val displayName = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -27,50 +36,98 @@ internal object LocalModelStore {
 
         val modelsDir = File(context.filesDir, "models")
         check(modelsDir.exists() || modelsDir.mkdirs()) { "Не удалось создать папку модели" }
-        val target = File(modelsDir, MODEL_NAME)
-        val temp = File(modelsDir, "$MODEL_NAME.part")
-        val backup = File(modelsDir, "$MODEL_NAME.bak")
-        val available = StatFs(context.filesDir.absolutePath).availableBytes
+        val availableBeforeCopy = StatFs(context.filesDir.absolutePath).availableBytes
         val reportedSize = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
             ?.use { cursor ->
                 if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else -1L
             } ?: -1L
         if (reportedSize > 0L) {
-            require(reportedSize + 32L * 1024L * 1024L < available) {
+            require(reportedSize + SAFETY_MARGIN_BYTES < availableBeforeCopy) {
                 "Недостаточно свободного места для копирования модели"
             }
         }
 
+        val staged = File.createTempFile("jarvis-model-", ".pending.gguf", modelsDir)
         try {
             val input = resolver.openInputStream(uri) ?: error("Не удалось открыть выбранный файл")
             input.use { source ->
-                FileOutputStream(temp).use { destination ->
+                FileOutputStream(staged).use { destination ->
                     source.copyTo(destination, bufferSize = 1024 * 1024)
                     destination.fd.sync()
                 }
             }
-            require(temp.length() >= 4L) { "Файл модели слишком маленький" }
-            val magic = ByteArray(4)
-            FileInputStream(temp).use { input ->
-                require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
-                    "Это не GGUF-файл модели"
+            require(staged.length() >= 4L) { "Файл модели слишком маленький" }
+            if (reportedSize <= 0L) {
+                require(staged.length() + SAFETY_MARGIN_BYTES < availableBeforeCopy) {
+                    "Недостаточно свободного места для безопасного импорта модели"
                 }
             }
-
-            if (backup.exists() && !backup.delete()) error("Не удалось очистить резервный файл модели")
-            if (target.exists() && !target.renameTo(backup)) {
-                error("Не удалось сохранить предыдущую модель")
-            }
-            if (!temp.renameTo(target)) {
-                if (backup.exists()) backup.renameTo(target)
-                error("Не удалось сохранить новую модель")
-            }
-            backup.delete()
-            target
+            require(isGguf(staged)) { "Это не GGUF-файл модели" }
+            staged
         } catch (error: Exception) {
-            temp.delete()
-            if (!target.exists() && backup.exists()) backup.renameTo(target)
+            staged.delete()
             throw error
+        }
+    }
+
+    /** Stable target path for a staged candidate, or null when [file] is not a staged import. */
+    fun stableModelFor(file: File): File? {
+        val canonical = file.canonicalFile
+        if (!canonical.name.endsWith(".pending.gguf")) return null
+        return File(canonical.parentFile, MODEL_NAME)
+    }
+
+    /**
+     * Atomically promotes a successfully loaded staged model. The previous model is kept as
+     * a backup until the new file is in place, so a failed rename cannot destroy it.
+     */
+    fun commitStagedModel(staged: File): File {
+        val candidate = staged.canonicalFile
+        val modelsDir = candidate.parentFile ?: error("Некорректная папка модели")
+        require(candidate.name.endsWith(".pending.gguf") && candidate.isFile && isGguf(candidate)) {
+            "Файл-кандидат модели не прошёл проверку"
+        }
+
+        recoverInterruptedCommit(modelsDir)
+        val target = File(modelsDir, MODEL_NAME)
+        val backup = File(modelsDir, BACKUP_NAME)
+
+        if (target.exists() && !target.renameTo(backup)) {
+            error("Не удалось сохранить предыдущую модель")
+        }
+        if (!candidate.renameTo(target)) {
+            if (backup.exists() && !backup.renameTo(target)) {
+                error("Не удалось установить новую модель и восстановить предыдущую")
+            }
+            error("Не удалось сохранить новую модель")
+        }
+
+        // The new model is committed. A stale backup is safe to remove best-effort.
+        backup.delete()
+        return target
+    }
+
+    fun discardStagedModel(file: File) {
+        val candidate = file.canonicalFile
+        if (candidate.name.endsWith(".pending.gguf")) candidate.delete()
+    }
+
+    private fun recoverInterruptedCommit(modelsDir: File) {
+        val target = File(modelsDir, MODEL_NAME)
+        val backup = File(modelsDir, BACKUP_NAME)
+        if (!target.exists() && backup.exists()) {
+            backup.renameTo(target)
+        } else if (target.exists() && backup.exists()) {
+            backup.delete()
+        }
+    }
+
+    private fun isGguf(file: File): Boolean {
+        if (!file.isFile || file.length() < 4L) return false
+        val magic = ByteArray(4)
+        return FileInputStream(file).use { input ->
+            input.read(magic) == 4 &&
+                magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))
         }
     }
 }
