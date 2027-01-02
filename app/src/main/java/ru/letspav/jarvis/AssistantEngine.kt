@@ -116,7 +116,7 @@ internal class LocalAssistantEngine : AssistantEngine {
             // tokenCount pass and keep prompt prefill as short as possible.
             val prompt = buildString {
                 append("<|im_start|>system\n")
-                append("Ты Жора. Отвечай по-русски разговорно и предельно кратко. Сразу давай суть, обычно 1-2 коротких предложения. Не рассуждай вслух и не начинай с вступления.\n")
+                append("Ты Жора. Кратко отвечай по-русски, сразу по сути.\n")
                 append("<|im_end|>\n<|im_start|>user\n")
                 append(question.trim())
                 append(" /no_think\n<|im_end|>\n<|im_start|>assistant\n")
