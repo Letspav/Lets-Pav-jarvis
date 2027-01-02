@@ -6,6 +6,10 @@ on:
       - ".github/workflows/native-compatibility.yml"
       - "docs/ANDROID_RUNTIME_COMPATIBILITY.md"
       - "native/android/**"
+  pull_request:
+    paths:
+      - ".github/workflows/native-compatibility.yml"
+      - "native/android/**"
   workflow_dispatch:
 
 permissions:
@@ -106,6 +110,7 @@ jobs:
           for symbol in \
             Java_ru_letspav_jarvis_LlamaNative_nativeSystemInfo \
             Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel \
+            Java_ru_letspav_jarvis_LlamaNative_nativeGenerate \
             Java_ru_letspav_jarvis_LlamaNative_nativeUnloadModel; do
             "$LLVM_BIN/llvm-nm" -D --defined-only "$JNI_LIB" | grep -F "$symbol"
           done
