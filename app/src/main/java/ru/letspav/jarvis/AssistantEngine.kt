@@ -111,41 +111,17 @@ internal class LocalAssistantEngine : AssistantEngine {
         LocalCommandProcessor.calculate(question.lowercase(Locale.ROOT).trim())?.let { return it }
 
         if (modelLoaded) {
-            val contextSize = LlamaNative.contextSize() ?: 2048
-            val promptBudget = contextSize - 192 - 32
-            val prompt = PromptContextBudget.fit(
-                memory = memory,
-                conversation = conversation,
-                maxPromptTokens = promptBudget,
-                tokenCount = { candidate -> LlamaNative.tokenCount(candidate) ?: -1 }
-            ) { selectedMemory, selectedTurns ->
-                buildString {
-                append("<|im_start|>system\n")
-                append("Ты Жора. Отвечай только по-русски, кратко: обычно 1–2 предложения. Не повторяй вопрос.\n")
-                if (personalityInstruction.isNotBlank()) append(personalityInstruction).append("\n")
-                if (selectedMemory.isNotEmpty()) {
-                    append("Память пользователя:\n")
-                    selectedMemory.forEach { fact ->
-                        append("- ").append(fact.take(500)).append("\n")
-                    }
-                    append("Учитывай только относящиеся к вопросу факты. Не выдумывай детали.\n")
-                }
-                append("<|im_end|>\n")
-                selectedTurns.forEach { turn ->
-                    val role = if (turn.role == ConversationRole.USER) "user" else "assistant"
-                    append("<|im_start|>").append(role).append("\n")
-                    append(turn.content).append("\n<|im_end|>\n")
-                }
-                append("<|im_start|>user\n").append(question)
-                // Qwen3 defaults to extended reasoning. Disable it for responsive on-device chat.
-                append(" /no_think\n<|im_end|>\n<|im_start|>assistant\n")
+            // Fast path: do not pre-tokenize the prompt in Kotlin or build a long context.
+            // llama.cpp must tokenize once internally, but we avoid the previous duplicate
+            // tokenCount pass and keep prompt prefill as short as possible.
+            val prompt = buildString {
+                append("<|im_start|>system\\n")
+                append("Ты Жора. Отвечай только по-русски, сразу и кратко.\\n")
+                append("<|im_end|>\\n<|im_start|>user\\n")
+                append(question.trim())
+                append(" /no_think\\n<|im_end|>\\n<|im_start|>assistant\\n")
             }
-            } ?: run {
-                val detail = "Даже системная инструкция и текущий вопрос не помещаются в окно контекста модели."
-                status = "Локальная ИИ-модель загружена, но запрос слишком длинный."
-                return "Не удалось подготовить запрос: $detail"
-            }
-            val generated = LlamaNative.generate(prompt, 32, onPartial)?.trim()
+            val generated = LlamaNative.generate(prompt, 64, onPartial)?.trim()
             if (!generated.isNullOrBlank()) return generated
             val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
                 ?: "Нативный движок не передал подробности ошибки."
