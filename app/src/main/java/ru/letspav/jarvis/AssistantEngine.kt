@@ -127,8 +127,17 @@ internal class LocalAssistantEngine : AssistantEngine {
                 append(question.trim())
                 append(" /no_think\n<|im_end|>\n<|im_start|>assistant\n")
             }
-            // A smaller output budget keeps replies concise and cuts total decode time.
-            val generated = LlamaNative.generate(prompt, 48, onPartial)?.trim()
+            // Keep short requests fast; give genuinely long questions a larger answer budget.
+            // The timeout covers both prompt evaluation and token generation.
+            val longRequest = question.trim().length > 180
+            val answerTokenBudget = if (longRequest) 128 else 64
+            val requestTimeoutMs = if (longRequest) 20_000 else 10_000
+            val generated = LlamaNative.generate(
+                prompt,
+                answerTokenBudget,
+                requestTimeoutMs,
+                onPartial
+            )?.trim()
             if (!generated.isNullOrBlank()) return generated
             val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
                 ?: "Нативный движок не передал подробности ошибки."
