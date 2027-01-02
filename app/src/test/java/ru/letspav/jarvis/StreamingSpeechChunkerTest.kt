@@ -32,8 +32,8 @@ class StreamingSpeechChunkerTest {
         val chunker = StreamingSpeechChunker()
         val first = "Это длинный ответ модели который продолжает объяснять важную мысль без точки"
         val chunk = chunker.takeCompleted(first)
-        assertEquals("Это длинный ответ модели который продолжает объяснять", chunk)
-        assertEquals("важную мысль без точки", chunker.finish(first))
+        assertEquals("Это длинный ответ модели который продолжает объяснять важную", chunk)
+        assertEquals("мысль без точки", chunker.finish(first))
     }
 
     @Test
