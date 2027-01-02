@@ -16,24 +16,28 @@ internal object LocalCommandProcessor {
 
         // Personal facts must never be guessed by a small language model. Answer
         // identity questions deterministically before inference can invent details.
-        val asksAboutAssistantResidence = normalized in setOf(
-            "где ты живешь", "где ты живёшь", "ты живешь где", "ты живёшь где",
-            "где живешь", "где живёшь", "твой адрес", "где ты находишься"
-        )
-        val asksAboutAssistantAgeOrPassport = normalized in setOf(
-            "сколько тебе лет", "тебе сколько лет", "какой у тебя возраст",
-            "у тебя есть паспорт", "у тебя паспорт есть", "ты человек",
-            "у тебя есть семья"
-        )
+        val asksAboutAssistantResidence =
+            Regex("""\\bты\\b.*\\b(живешь|живёшь|находишься)\\b|\\b(живешь|живёшь|находишься)\\b.*\\bты\\b""")
+                .containsMatchIn(normalized) ||
+                normalized in setOf("где живешь", "где живёшь", "твой адрес")
+        val asksAboutAssistantAgeOrPassport =
+            Regex("""(сколько|какой).*тебе.*лет|тебе.*лет""").containsMatchIn(normalized) ||
+                normalized in setOf(
+                    "какой у тебя возраст", "у тебя есть паспорт", "у тебя паспорт есть",
+                    "ты человек", "у тебя есть семья"
+                )
         if (asksAboutAssistantResidence || asksAboutAssistantAgeOrPassport) {
             return "Я Жора, локальный программный помощник на этом телефоне. У меня нет человеческого возраста, паспорта, семьи или физического места жительства. Я не буду придумывать такие сведения."
         }
 
-        val asksAboutUserPersonalFacts = normalized in setOf(
-            "где я живу", "где я проживаю", "мой адрес", "какой у меня адрес",
-            "сколько мне лет", "какой у меня возраст", "у меня есть паспорт",
-            "где находится мой дом"
-        )
+        val asksAboutUserPersonalFacts =
+            Regex("""\\bгде\\s+я\\s+(живу|проживаю|нахожусь)\\b|\\bя\\s+(живу|проживаю)\\s+где\\b""")
+                .containsMatchIn(normalized) ||
+                normalized in setOf(
+                    "мой адрес", "какой у меня адрес", "сколько мне лет",
+                    "какой у меня возраст", "у меня есть паспорт", "где находится мой дом",
+                    "мой город"
+                )
         if (asksAboutUserPersonalFacts) {
             return "Я не знаю этого достоверно. Не буду угадывать твой адрес, место жительства, возраст или личные данные. Сообщай такие сведения только если сам считаешь нужным."
         }
