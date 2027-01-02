@@ -107,7 +107,7 @@ internal class LocalAssistantEngine : AssistantEngine {
         LocalCommandProcessor.capabilitiesReply(question)?.let { return it }
 
         // Resolve elliptical follow-up arithmetic against the previous assistant result.
-        calculateFollowUp(question, conversation)?.let { return it }
+        LocalCommandProcessor.calculateFollowUp(question, conversation)?.let { return it }
 
         // Handle arithmetic locally before invoking the language model. Exact calculations
         // should be immediate and must not spend CPU time on token generation.
