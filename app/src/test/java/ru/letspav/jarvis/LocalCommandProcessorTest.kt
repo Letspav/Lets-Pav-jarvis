@@ -62,20 +62,20 @@ class LocalCommandProcessorTest {
     @Test
     fun routesGreetingHelpAndStatus() {
         val greeting = LocalCommandProcessor.reply("привет")
-        assertTrue(greeting.contains("Я на связи"))
+        assertTrue(greeting.contains("Жора на связи"))
 
         val help = LocalCommandProcessor.reply("что умеешь")
         assertTrue(help.contains("считать примеры"))
         assertTrue(help.contains("скобками"))
 
         val status = LocalCommandProcessor.reply("как дела")
-        assertTrue(status.contains("Полноценный ИИ пока не подключён"))
+        assertTrue(status.contains("без большой модели"))
     }
 
     @Test
     fun unknownCommandGetsOfflineFallback() {
         assertEquals(
-            "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель.",
+            "Пока не умею это делать. Сейчас доступны дата, время и вычисления. Не буду изображать гения на пустом месте: для свободного диалога нужна локальная ИИ-модель.",
             LocalCommandProcessor.reply("включи двигатель")
         )
     }
