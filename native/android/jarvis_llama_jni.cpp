@@ -248,6 +248,31 @@ Java_ru_letspav_jarvis_LlamaNative_nativeUnloadModel(JNIEnv *, jobject) {
 }
 
 extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeContextSize(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    if (model == nullptr || context == nullptr) return 0;
+    return static_cast<jint>(std::min(CONTEXT_LIMIT,
+            static_cast<uint32_t>(llama_model_n_ctx_train(model))));
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeTokenCount(JNIEnv * env, jobject, jstring prompt_text) {
+    if (prompt_text == nullptr) return -1;
+    const char * chars = env->GetStringUTFChars(prompt_text, nullptr);
+    if (chars == nullptr) return -1;
+    const std::string prompt(chars);
+    env->ReleaseStringUTFChars(prompt_text, chars);
+
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    if (model == nullptr || context == nullptr || prompt.empty()) return -1;
+    std::vector<llama_token> tokens;
+    if (!tokenize_prompt(llama_model_get_vocab(model), prompt, tokens)) return -1;
+    return static_cast<jint>(tokens.size());
+}
+
+extern "C"
 JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeLastError(JNIEnv * env, jobject) {
     std::lock_guard<std::mutex> lock(runtime_mutex);
