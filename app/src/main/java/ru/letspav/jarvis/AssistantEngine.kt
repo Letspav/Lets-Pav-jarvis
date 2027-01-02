@@ -100,8 +100,10 @@ internal class LocalAssistantEngine : AssistantEngine {
             }
             val generated = LlamaNative.generate(prompt, 192)?.trim()
             if (!generated.isNullOrBlank()) return generated
-            status = "Локальная ИИ-модель загружена, но генерация не удалась. Проверьте нативный движок и модель."
-            return "Модель загружена, но не смогла сгенерировать ответ. Жора не будет подменять ответ нейросети старыми командами. Нужна диагностика генерации."
+            val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
+                ?: "Нативный движок не передал подробности ошибки."
+            status = "Локальная ИИ-модель загружена, ошибка генерации: $detail"
+            return "Не удалось получить ответ от локальной модели. Причина: $detail"
         }
         return withContext(Dispatchers.Default) { LocalCommandProcessor.reply(question) }
     }
