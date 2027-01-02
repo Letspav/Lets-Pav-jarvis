@@ -84,10 +84,13 @@ jobs:
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libjarvis-llama.so'
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libc++_shared.so'
           test -s ~/.android/debug.keystore
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/aapt"
           echo "APK signing certificate:"
-          apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$BUILD_TOOLS/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
           echo "APK package identity:"
-          aapt dump badging app/build/outputs/apk/debug/app-debug.apk | grep -m1 '^package:'
+          "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -m1 '^package:'
 
       # Save only after Gradle has created the debug key, if this was the first build.
       - name: Save persistent debug signing key
