@@ -136,6 +136,7 @@ jstring utf8_to_java_string(JNIEnv * env, const std::string & input) {
             output.push_back(static_cast<jchar>(0xDC00 + (cp & 0x3FF)));
         }
     }
+    if (output.empty()) return env->NewStringUTF("");
     return env->NewString(output.data(), static_cast<jsize>(output.size()));
 }
 } // namespace
@@ -151,10 +152,8 @@ JNIEXPORT jint JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstring model_path) {
     if (model_path == nullptr) return 1;
 
-    const char * path = env->GetStringUTFChars(model_path, nullptr);
-    if (path == nullptr) return 1;
-    const std::string path_copy(path);
-    env->ReleaseStringUTFChars(model_path, path);
+    std::string path_copy;
+    if (!java_string_to_utf8(env, model_path, path_copy) || path_copy.empty()) return 1;
 
     std::lock_guard<std::mutex> lock(runtime_mutex);
     release_locked();
@@ -215,12 +214,15 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     const int32_t ctx_limit = static_cast<int32_t>(llama_n_ctx(context));
     if (ctx_limit <= 1) return env->NewStringUTF("");
 
-    std::vector<llama_token> tokens(input.size() + 16);
+    const size_t token_buffer_limit = static_cast<size_t>(ctx_limit) + 16;
+    std::vector<llama_token> tokens(std::min(input.size() + 16, token_buffer_limit));
     int32_t token_count = llama_tokenize(
             vocab, input.c_str(), static_cast<int32_t>(input.size()),
             tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     if (token_count < 0) {
-        tokens.resize(static_cast<size_t>(-token_count));
+        const size_t required_tokens = static_cast<size_t>(-token_count);
+        if (required_tokens >= static_cast<size_t>(ctx_limit)) return env->NewStringUTF("");
+        tokens.resize(required_tokens);
         token_count = llama_tokenize(
                 vocab, input.c_str(), static_cast<int32_t>(input.size()),
                 tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
