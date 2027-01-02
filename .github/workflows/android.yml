@@ -49,6 +49,24 @@ jobs:
           path: ~/.android/debug.keystore
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
 
+      # Gradle's implicit debug signing key is not reliably materialized on fresh
+      # hosted runners. Create the standard debug key explicitly after cache restore.
+      - name: Ensure persistent debug signing key exists
+        run: |
+          mkdir -p ~/.android
+          if [ ! -s ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          test -s ~/.android/debug.keystore
+
       - name: Verify pinned llama.cpp checkout
         run: |
           test -f third_party/llama.cpp/include/llama.h
