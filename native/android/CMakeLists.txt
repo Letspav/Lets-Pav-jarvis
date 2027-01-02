@@ -23,6 +23,7 @@ set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 # Build portable Arm KleidiAI microkernels; llama.cpp selects only CPU-compatible kernels at runtime.
 set(GGML_CPU_KLEIDIAI ON CACHE BOOL "" FORCE)
+# Keep the generic arm64 baseline: KleidiAI performs runtime CPU-feature dispatch for safe fallback.
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
 set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
