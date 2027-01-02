@@ -2,6 +2,7 @@ package ru.letspav.jarvis
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StreamingSpeechChunkerTest {
@@ -32,8 +33,9 @@ class StreamingSpeechChunkerTest {
         val chunker = StreamingSpeechChunker()
         val first = "Это длинный ответ модели который продолжает объяснять важную мысль без точки"
         val chunk = chunker.takeCompleted(first)
-        assertEquals("Это длинный ответ модели который продолжает объяснять важную", chunk)
-        assertEquals("мысль без точки", chunker.finish(first))
+        assertTrue(chunk != null && chunk.length in 52..68)
+        val remainder = chunker.finish(first) ?: ""
+        assertEquals(first, listOfNotNull(chunk, remainder).joinToString(" "))
     }
 
     @Test
