@@ -25,6 +25,9 @@ internal object LocalCommandProcessor {
         val today = now.toLocalDate().format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru")))
 
         calculate(normalized)?.let { return it }
+        if (isCalculationRequest(normalized)) {
+            return "Не разобрал выражение. Повтори пример целиком, не добавляя лишних действий."
+        }
 
         return when {
             "который час" in normalized || "сколько времени" in normalized || normalized == "время" ->
@@ -39,23 +42,29 @@ internal object LocalCommandProcessor {
             "помощь" in normalized || "что умеешь" in normalized || "какие команды" in normalized ->
                 "Я Жора. Пока умею сообщать дату и время, считать примеры со скобками, принимать голосовой ввод и озвучивать ответы. Свободный умный диалог заработает после подключения локальной модели. Например: «сколько будет 125 умножить на 8 плюс 20»."
             else ->
-                "Пока не умею это делать. Сейчас доступны дата, время и вычисления. Не буду изображать гения на пустом месте: для свободного диалога нужна локальная ИИ-модель."
-        }
+                "Пока не умею это делат    internal fun isCalculationRequest(question: String): Boolean {
+        val normalized = question.lowercase(Locale.ROOT).trim()
+        val explicitCommand = Regex("""^(сколько будет|посчитай|вычисли|реши пример|реши)\b""")
+            .containsMatchIn(normalized)
+        val hasNumber = Regex("""\d""").containsMatchIn(normalized)
+        val hasOperator = Regex("""[+*/×÷-]""").containsMatchIn(normalized) ||
+            Regex("""\b(плюс|минус|умножить|умножь|разделить|раздели|делить|вычесть|вычти|прибавить|прибавь)\b""")
+                .containsMatchIn(normalized)
+        return explicitCommand || (hasNumber && hasOperator)
     }
 
     internal fun calculate(question: String): String? {
         val expressionText = question.lowercase(Locale.ROOT).trim()
             .replace(Regex("""^(сколько будет|посчитай|вычисли|реши пример|реши)\s*"""), "")
-            .replace(Regex("""\s+умножить\s+на\s+"""), "*")
-            .replace(Regex("""\s+умножить\s+"""), "*")
-            .replace(Regex("""\s+разделить\s+на\s+"""), "/")
-            .replace(Regex("""\s+разделить\s+"""), "/")
-            .replace(Regex("""\s+плюс\s+"""), "+")
-            .replace(Regex("""\s+минус\s+"""), "-")
+            .replace(Regex("""\s+(?:умножить|умножь)\s+на\s+"""), "*")
+            .replace(Regex("""\s+(?:умножить|умножь)\s+"""), "*")
+            .replace(Regex("""\s+(?:разделить|раздели)\s+на\s+"""), "/")
+            .replace(Regex("""\s+(?:разделить|раздели)\s+"""), "/")
+            .replace(Regex("""\s+(?:плюс|прибавить|прибавь)\s+"""), "+")
+            .replace(Regex("""\s+(?:минус|вычесть|вычти)\s+"""), "-")
             .replace(',', '.')
             .replace('×', '*')
-            .replace('х', '*')
-            .replace('x', '*')
+            .replace(Regex("""(?<=\d)\s*[хx]\s*(?=\d)"""), "*")
             .replace(Regex("""[=?]"""), "")
             .trim()
 
@@ -68,6 +77,11 @@ internal object LocalCommandProcessor {
         } catch (_: NumberFormatException) {
             "Слишком большое или некорректное число."
         } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: ArithmeticException) {
+            "На ноль делить нельзя."
+        }
+    }   } catch (_: IllegalArgumentException) {
             null
         } catch (_: ArithmeticException) {
             "На ноль делить нельзя."
