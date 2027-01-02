@@ -1,0 +1,313 @@
+#include <jni.h>
+#include <android/log.h>
+
+#include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include "llama.h"
+
+namespace {
+constexpr char LOG_TAG[] = "JarvisLlama";
+constexpr uint32_t CONTEXT_LIMIT = 2048;
+constexpr uint32_t BATCH_LIMIT = 64;
+constexpr int THREAD_LIMIT = 2;
+
+std::mutex runtime_mutex;
+// Read independently from the UI thread; never wait for runtime_mutex.
+std::atomic<int> generation_stage{0};
+std::atomic<int> generation_tokens{0};
+llama_model * model = nullptr;
+llama_context * context = nullptr;
+bool backend_initialized = false;
+std::string last_error = "Нет данных о последней генерации.";
+
+void log_info(const char * message) {
+    __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", message);
+}
+
+void release_locked() {
+    if (context != nullptr) {
+        llama_free(context);
+        context = nullptr;
+    }
+    if (model != nullptr) {
+        llama_model_free(model);
+        model = nullptr;
+    }
+    if (backend_initialized) {
+        llama_backend_free();
+        backend_initialized = false;
+    }
+}
+
+bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt, std::vector<llama_token> & tokens) {
+    const int32_t required = llama_tokenize(vocab, prompt.c_str(),
+            static_cast<int32_t>(prompt.size()), nullptr, 0, true, false);
+    if (required >= 0) return false;
+    const int32_t capacity = -required;
+    if (capacity <= 0 || capacity > static_cast<int32_t>(CONTEXT_LIMIT)) return false;
+    tokens.resize(static_cast<size_t>(capacity));
+    const int32_t count = llama_tokenize(vocab, prompt.c_str(),
+            static_cast<int32_t>(prompt.size()), tokens.data(), capacity, true, false);
+    if (count <= 0) return false;
+    tokens.resize(static_cast<size_t>(count));
+    return true;
+}
+
+bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens) {
+    llama_batch_ext * batch = llama_batch_ext_init(ctx);
+    if (batch == nullptr) return false;
+
+    bool success = true;
+    for (size_t offset = 0; offset < tokens.size() && success; offset += BATCH_LIMIT) {
+        llama_batch_ext_clear(batch);
+        const size_t end = std::min(tokens.size(), offset + BATCH_LIMIT);
+        for (size_t i = offset; i < end; ++i) {
+            const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[i]);
+            if (index < 0) { success = false; break; }
+            const llama_pos position = static_cast<llama_pos>(i);
+            if (!llama_batch_ext_set_pos(batch, index, &position)) { success = false; break; }
+            if (i + 1 == tokens.size() && !llama_batch_ext_set_output_logits(batch, index, true)) {
+                success = false;
+                break;
+            }
+        }
+        if (success && llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            success = false;
+        }
+    }
+
+    llama_batch_ext_free(batch);
+    return success;
+}
+} // namespace
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeSystemInfo(JNIEnv * env, jobject) {
+    return env->NewStringUTF(llama_print_system_info());
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstring model_path) {
+    if (model_path == nullptr) return 1;
+
+    const char * path = env->GetStringUTFChars(model_path, nullptr);
+    if (path == nullptr) return 1;
+    const std::string path_copy(path);
+    env->ReleaseStringUTFChars(model_path, path);
+
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    release_locked();
+
+    llama_backend_init();
+    backend_initialized = true;
+
+    llama_model_params model_params = llama_model_default_params();
+    model = llama_model_load_from_file(path_copy.c_str(), model_params);
+    if (model == nullptr) {
+        log_info("Model load failed.");
+        release_locked();
+        return 2;
+    }
+
+    llama_context_params context_params = llama_context_default_params();
+    const uint32_t trained_context = static_cast<uint32_t>(llama_model_n_ctx_train(model));
+    context_params.n_ctx = std::min(CONTEXT_LIMIT, trained_context);
+    context_params.n_batch = BATCH_LIMIT;
+    context_params.n_ubatch = BATCH_LIMIT;
+    context_params.n_threads = THREAD_LIMIT;
+    context_params.n_threads_batch = THREAD_LIMIT;
+
+    context = llama_init_from_model(model, context_params);
+    if (context == nullptr) {
+        log_info("Context initialization failed.");
+        release_locked();
+        return 3;
+    }
+
+    log_info("Model and low-memory context loaded.");
+    return 0;
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text, jint requested_tokens) {
+    generation_tokens.store(0, std::memory_order_relaxed);
+    generation_stage.store(1, std::memory_order_relaxed);
+    if (prompt_text == nullptr) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        last_error = "Пустой запрос: JNI получил null.";
+        return nullptr;
+    }
+    const char * chars = env->GetStringUTFChars(prompt_text, nullptr);
+    if (chars == nullptr) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        std::lock_guard<std::mutex> lock(runtime_mutex);
+        last_error = "Не удалось прочитать текст запроса из Android.";
+        return nullptr;
+    }
+    const std::string prompt(chars);
+    env->ReleaseStringUTFChars(prompt_text, chars);
+
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    if (model == nullptr || context == nullptr) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        last_error = "Нативная модель или контекст не загружены.";
+        return nullptr;
+    }
+    if (prompt.empty()) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        last_error = "Текст запроса пуст.";
+        return nullptr;
+    }
+
+    generation_stage.store(2, std::memory_order_relaxed);
+    const llama_vocab * vocab = llama_model_get_vocab(model);
+    std::vector<llama_token> prompt_tokens;
+    if (!tokenize_prompt(vocab, prompt, prompt_tokens)) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        log_info("Prompt tokenization failed or exceeded context limit.");
+        last_error = "Токенизация запроса не удалась или запрос превышает лимит контекста 2048 токенов.";
+        return nullptr;
+    }
+
+    const uint32_t context_size = std::min(CONTEXT_LIMIT,
+            static_cast<uint32_t>(llama_model_n_ctx_train(model)));
+    if (prompt_tokens.size() >= static_cast<size_t>(context_size)) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        log_info("Prompt fills the entire context window.");
+        last_error = "Запрос занял всё окно контекста модели; для ответа не осталось места.";
+        return nullptr;
+    }
+
+    const int32_t requested_limit = std::clamp(requested_tokens, 1, 256);
+    const uint32_t remaining_context = context_size - static_cast<uint32_t>(prompt_tokens.size());
+    const int32_t generation_limit = static_cast<int32_t>(
+            std::min<uint32_t>(static_cast<uint32_t>(requested_limit), remaining_context));
+
+    llama_memory_clear(llama_get_memory(context), true);
+    generation_stage.store(3, std::memory_order_relaxed);
+    if (!process_prompt(context, prompt_tokens)) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        log_info("Prompt evaluation failed.");
+        last_error = "llama.cpp не смог обработать входной запрос (prompt evaluation).";
+        return nullptr;
+    }
+
+    llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
+    if (sampler == nullptr) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        last_error = "Не удалось создать sampler для генерации.";
+        return nullptr;
+    }
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));
+    llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.70f));
+    llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+
+    llama_batch_ext * batch = llama_batch_ext_init(context);
+    if (batch == nullptr) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        llama_sampler_free(sampler);
+        last_error = "Не удалось выделить batch для генерации.";
+        return nullptr;
+    }
+
+    std::string output;
+    bool success = true;
+    generation_stage.store(4, std::memory_order_relaxed);
+    for (int32_t generated = 0; generated < generation_limit; ++generated) {
+        const llama_token token = llama_sampler_sample(sampler, context, -1);
+        if (llama_vocab_is_eog(vocab, token)) break;
+
+        char piece[256];
+        const int32_t piece_size = llama_token_to_piece(vocab, token, piece,
+                static_cast<int32_t>(sizeof(piece)), 0, false);
+        if (piece_size < 0) {
+            success = false;
+            break;
+        }
+        output.append(piece, static_cast<size_t>(piece_size));
+        generation_tokens.fetch_add(1, std::memory_order_relaxed);
+
+        llama_batch_ext_clear(batch);
+        const int32_t index = llama_batch_ext_add_token(batch, 0, token);
+        if (index < 0) { success = false; break; }
+        const llama_pos position = static_cast<llama_pos>(prompt_tokens.size() + generated);
+        if (!llama_batch_ext_set_pos(batch, index, &position) ||
+                !llama_batch_ext_set_output_logits(batch, index, true) ||
+                llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+            success = false;
+            break;
+        }
+    }
+
+    llama_batch_ext_free(batch);
+    llama_sampler_free(sampler);
+    if (!success || output.empty()) {
+        generation_stage.store(6, std::memory_order_relaxed);
+        last_error = !success ? "Ошибка декодирования токена во время генерации." :
+                "Модель завершила генерацию без текста (пустой вывод или EOG первым токеном).";
+        return nullptr;
+    }
+    last_error.clear();
+    generation_stage.store(5, std::memory_order_relaxed);
+    return env->NewStringUTF(output.c_str());
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeGenerationStage(JNIEnv *, jobject) {
+    return static_cast<jint>(generation_stage.load(std::memory_order_relaxed));
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeGeneratedTokens(JNIEnv *, jobject) {
+    return static_cast<jint>(generation_tokens.load(std::memory_order_relaxed));
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeUnloadModel(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    release_locked();
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeContextSize(JNIEnv *, jobject) {
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    if (model == nullptr || context == nullptr) return 0;
+    return static_cast<jint>(std::min(CONTEXT_LIMIT,
+            static_cast<uint32_t>(llama_model_n_ctx_train(model))));
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeTokenCount(JNIEnv * env, jobject, jstring prompt_text) {
+    if (prompt_text == nullptr) return -1;
+    const char * chars = env->GetStringUTFChars(prompt_text, nullptr);
+    if (chars == nullptr) return -1;
+    const std::string prompt(chars);
+    env->ReleaseStringUTFChars(prompt_text, chars);
+
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    if (model == nullptr || context == nullptr || prompt.empty()) return -1;
+    std::vector<llama_token> tokens;
+    if (!tokenize_prompt(llama_model_get_vocab(model), prompt, tokens)) return -1;
+    return static_cast<jint>(tokens.size());
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeLastError(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    return env->NewStringUTF(last_error.c_str());
+}
