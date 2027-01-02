@@ -42,7 +42,7 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun promptBudgetDropsOldestConversationBeforeMemory() {
+    fun promptBudgetDropsOldestConversationBeforeMemory() = runBlocking {
         val turns = listOf(
             ConversationTurn(ConversationRole.USER, "old"),
             ConversationTurn(ConversationRole.ASSISTANT, "recent")
@@ -59,7 +59,7 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun promptBudgetDropsMemoryWhenConversationAloneIsTooLarge() {
+    fun promptBudgetDropsMemoryWhenConversationAloneIsTooLarge() = runBlocking {
         val prompt = PromptContextBudget.fit(
             memory = listOf("old-memory", "new-memory"),
             conversation = listOf(ConversationTurn(ConversationRole.USER, "question")),
@@ -72,7 +72,7 @@ class AssistantEngineTest {
     }
 
     @Test
-    fun promptBudgetReturnsNullWhenRequiredPromptCannotFit() {
+    fun promptBudgetReturnsNullWhenRequiredPromptCannotFit() = runBlocking {
         val prompt = PromptContextBudget.fit(
             memory = emptyList(),
             conversation = emptyList(),
