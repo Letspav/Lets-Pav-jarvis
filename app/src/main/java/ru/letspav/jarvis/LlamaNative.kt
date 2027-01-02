@@ -86,7 +86,9 @@ internal object LlamaNative {
 
     external fun nativeGenerate(prompt: String, maxTokens: Int): String?
 
-    external fun nativeGenerationStage(): Int\n\n    external fun nativeLastError(): String
+    external fun nativeGenerationStage(): Int
+
+    external fun nativeLastError(): String
 
     external fun nativeContextSize(): Int
 
