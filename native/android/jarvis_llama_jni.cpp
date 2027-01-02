@@ -125,13 +125,23 @@ bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens
                 break;
             }
         }
+        const auto batch_started = std::chrono::steady_clock::now();
+        __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
+                "Prompt batch started: %zu-%zu of %zu tokens", offset + 1, end, tokens.size());
         if (success && llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             success = false;
         }
+        const auto batch_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - batch_started).count();
         if (success) {
             generation_tokens.store(static_cast<int>(end), std::memory_order_relaxed);
             __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
-                    "Prompt evaluation progress: %zu/%zu tokens", end, tokens.size());
+                    "Prompt evaluation progress: %zu/%zu tokens; batch took %lld ms",
+                    end, tokens.size(), static_cast<long long>(batch_elapsed_ms));
+        } else {
+            __android_log_print(ANDROID_LOG_ERROR, LOG_TAG,
+                    "Prompt batch failed at %zu/%zu after %lld ms",
+                    offset, tokens.size(), static_cast<long long>(batch_elapsed_ms));
         }
     }
 
