@@ -623,7 +623,7 @@ private suspend fun handleQuestion(
             content = message.text
         )
     }
-    val conversation = ConversationContext.limit(previousTurns)
+    val conversation = ConversationContext.limit(previousTurns, maxTurns = 6, maxCharacters = 2000)
     val assistantMessageIndex = messages.size
     messages.add(ChatMessage("Жора готовит ответ…", false))
     var latestStreamedText = ""
