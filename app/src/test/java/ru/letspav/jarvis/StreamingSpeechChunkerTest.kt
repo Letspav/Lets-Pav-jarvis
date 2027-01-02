@@ -15,15 +15,29 @@ class StreamingSpeechChunkerTest {
     @Test
     fun releasesMultipleCompletedSentencesWithoutRepeatingThem() {
         val chunker = StreamingSpeechChunker()
-        assertEquals(
-            "Первое. Второе!",
-            chunker.takeCompleted("Первое. Второе! Третье")
-        )
+        assertEquals("Первое.", chunker.takeCompleted("Первое. Второе! Третье"))
+        assertEquals("Второе!", chunker.takeCompleted("Первое. Второе! Третье"))
         assertEquals("Третье.", chunker.finish("Первое. Второе! Третье."))
     }
 
     @Test
-    fun returnsWholeAnswerWhenNoSentenceWasReleased() {
+    fun releasesLongClauseAtCommaBeforeSentenceEnds() {
+        val chunker = StreamingSpeechChunker()
+        val snapshot = "Это достаточно длинная первая часть ответа, а продолжение ещё генерируется"
+        assertEquals("Это достаточно длинная первая часть ответа,", chunker.takeCompleted(snapshot))
+    }
+
+    @Test
+    fun releasesLongSentenceAtWordBoundaryWithoutWaitingForPunctuation() {
+        val chunker = StreamingSpeechChunker()
+        val first = "Это длинный ответ модели который продолжает объяснять важную мысль без точки"
+        val chunk = chunker.takeCompleted(first)
+        assertEquals("Это длинный ответ модели который продолжает объяснять", chunk)
+        assertEquals("важную мысль без точки", chunker.finish(first))
+    }
+
+    @Test
+    fun returnsWholeAnswerWhenNoChunkWasReleased() {
         val chunker = StreamingSpeechChunker()
         assertNull(chunker.takeCompleted("Короткий ответ"))
         assertEquals("Короткий ответ", chunker.finish("Короткий ответ"))
