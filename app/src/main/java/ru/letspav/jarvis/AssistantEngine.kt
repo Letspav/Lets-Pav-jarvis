@@ -130,11 +130,11 @@ internal class LocalAssistantEngine : AssistantEngine {
                 append(question.trim())
                 append(" /no_think\n<|im_end|>\n<|im_start|>assistant\n")
             }
-            // Keep short requests fast; give genuinely long questions a larger answer budget.
-            // The timeout covers both prompt evaluation and token generation.
-            val longRequest = question.trim().length > 180
-            val answerTokenBudget = if (longRequest) 128 else 64
-            val requestTimeoutMs = if (longRequest) 20_000 else 10_000
+            // A short question can still require a detailed answer. The previous
+            // question-length heuristic capped ordinary replies at 64 tokens and silently
+            // truncated longer explanations. Allow the model to finish naturally.
+            val answerTokenBudget = 256
+            val requestTimeoutMs = 30_000
             val generated = LlamaNative.generate(
                 prompt,
                 answerTokenBudget,
