@@ -5,6 +5,7 @@
 #include <atomic>
 #include <chrono>
 #include <mutex>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -13,8 +14,7 @@
 namespace {
 constexpr char LOG_TAG[] = "JarvisLlama";
 constexpr uint32_t CONTEXT_LIMIT = 2048;
-constexpr uint32_t BATCH_LIMIT = 64;
-constexpr int THREAD_LIMIT = 2;
+constexpr uint32_t BATCH_LIMIT = 32;
 
 std::mutex runtime_mutex;
 // Read independently from the UI thread; never wait for runtime_mutex.
@@ -130,6 +130,8 @@ bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens
         }
         if (success) {
             generation_tokens.store(static_cast<int>(end), std::memory_order_relaxed);
+            __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
+                    "Prompt evaluation progress: %zu/%zu tokens", end, tokens.size());
         }
     }
 
@@ -173,8 +175,14 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
     context_params.n_ctx = std::min(CONTEXT_LIMIT, trained_context);
     context_params.n_batch = BATCH_LIMIT;
     context_params.n_ubatch = BATCH_LIMIT;
-    context_params.n_threads = THREAD_LIMIT;
-    context_params.n_threads_batch = THREAD_LIMIT;
+    const unsigned int reported_threads = std::thread::hardware_concurrency();
+    const int inference_threads = reported_threads == 0 ? 4 :
+            std::clamp(static_cast<int>(reported_threads), 2, 4);
+    context_params.n_threads = inference_threads;
+    context_params.n_threads_batch = inference_threads;
+    __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
+            "CPU inference configured with %d threads and batch size %u",
+            inference_threads, BATCH_LIMIT);
 
     context = llama_init_from_model(model, context_params);
     if (context == nullptr) {
