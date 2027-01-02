@@ -133,6 +133,21 @@ class DebugLlamaActivity : ComponentActivity() {
         }
     }
 
+    private companion object {
+        const val EXPECTED_MODEL_SIZE = 428_970_080L
+        const val EXPECTED_MODEL_SHA256 =
+            "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
+        const val JARVIS_SYSTEM_PROMPT =
+            "Ты Жора, локальный программный помощник JARVIS на устройстве пользователя. " +
+            "Общайся естественно, дружелюбно и по-русски, если пользователь не просит другой язык. " +
+            "Ты являешься программой, а не человеком. У тебя нет физического тела, паспорта, " +
+            "гражданства, возраста, семьи, личного адреса или места проживания. Не выдумывай " +
+            "личную биографию, реальные воспоминания, действия или доступ к интернету. " +
+            "Если спрашивают о таких вещах, честно объясняй, что ты программный помощник. " +
+            "Не утверждай текущие дату, время или другие динамические факты без предоставленного контекста. " +
+            "Отвечай по существу, не повторяй вопрос и не обрывай мысль намеренно."
+    }
+
     private fun generateReply() {
         val question = prompt.text.toString().trim()
         if (!modelLoaded || question.isEmpty()) return
@@ -140,11 +155,11 @@ class DebugLlamaActivity : ComponentActivity() {
         showStatus("Модель генерирует ответ…")
         worker.execute {
             val started = System.nanoTime()
-            val result = runCatching { LlamaNative.nativeGenerate(question, 128) }
+            val result = runCatching { LlamaNative.nativeGenerate(JARVIS_SYSTEM_PROMPT, question, 192) }
             val elapsedMs = (System.nanoTime() - started) / 1_000_000
             showStatus(
                 result.fold(
-                    onSuccess = { "Время генерации: ${elapsedMs} мс\n\n${if (it.isBlank()) "Пустой ответ: генерация не удалась или модель завершила ответ без текста." else it}" },
+                    onSuccess = { "Время генерации: ${elapsedMs} мс\nПричина остановки: ${LlamaNative.nativeLastStopReason()}\n\n${if (it.isBlank()) "Пустой ответ: генерация не удалась или модель завершила ответ без текста." else it}" },
                     onFailure = { "Ошибка генерации: ${it.message}" }
                 )
             )
@@ -169,12 +184,6 @@ class DebugLlamaActivity : ComponentActivity() {
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
     ).apply { bottomMargin = 18 }
-
-    private companion object {
-        const val EXPECTED_MODEL_SIZE = 428_970_080L
-        const val EXPECTED_MODEL_SHA256 =
-            "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
-    }
 
     override fun onDestroy() {
         closing = true

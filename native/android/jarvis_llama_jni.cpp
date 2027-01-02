@@ -23,6 +23,7 @@ std::mutex runtime_mutex;
 llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_initialized = false;
+std::string last_stop_reason = "NOT_RUN";
 
 void log_info(const char * message) {
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", message);
@@ -150,6 +151,13 @@ jstring utf8_to_java_string(JNIEnv * env, const std::string & input) {
 
 extern "C"
 JNIEXPORT jstring JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeLastStopReason(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(runtime_mutex);
+    return utf8_to_java_string(env, last_stop_reason);
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeSystemInfo(JNIEnv * env, jobject) {
     return env->NewStringUTF(llama_print_system_info());
 }
@@ -224,18 +232,25 @@ Java_ru_letspav_jarvis_LlamaNative_nativeUnloadModel(JNIEnv *, jobject) {
 extern "C"
 JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
-        JNIEnv * env, jobject, jstring prompt, jint max_tokens) {
+        JNIEnv * env, jobject, jstring system_prompt, jstring prompt, jint max_tokens) {
     try {
-    if (prompt == nullptr || max_tokens <= 0) return env->NewStringUTF("");
+    if (system_prompt == nullptr || prompt == nullptr || max_tokens <= 0) return env->NewStringUTF("");
 
+    std::string system;
     std::string input;
-    if (!java_string_to_utf8(env, prompt, input) ||
-        input.empty() || input.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+    if (!java_string_to_utf8(env, system_prompt, system) ||
+        !java_string_to_utf8(env, prompt, input) || system.empty() || input.empty() ||
+        system.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max()) ||
+        input.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
         return env->NewStringUTF("");
     }
 
     std::lock_guard<std::mutex> lock(runtime_mutex);
-    if (model == nullptr || context == nullptr) return env->NewStringUTF("");
+    last_stop_reason = "ERROR";
+    if (model == nullptr || context == nullptr) {
+        last_stop_reason = "MODEL_NOT_LOADED";
+        return env->NewStringUTF("");
+    }
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int32_t ctx_limit = static_cast<int32_t>(llama_n_ctx(context));
@@ -247,23 +262,29 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     const char * chat_template = llama_model_chat_template(model, nullptr);
     if (chat_template == nullptr) return env->NewStringUTF("");
 
-    const llama_chat_message message = {"user", input.c_str()};
-    if (input.size() > (static_cast<size_t>(std::numeric_limits<int32_t>::max()) - 256) / 2) {
+    const llama_chat_message messages[] = {
+        {"system", system.c_str()},
+        {"user", input.c_str()}
+    };
+    const size_t combined_size = system.size() + input.size();
+    if (combined_size > (static_cast<size_t>(std::numeric_limits<int32_t>::max()) - 512) / 2) {
+        last_stop_reason = "PROMPT_TOO_LARGE";
         return env->NewStringUTF("");
     }
-    std::vector<char> formatted_prompt(input.size() * 2 + 256);
+    std::vector<char> formatted_prompt(combined_size * 2 + 512);
     int32_t formatted_size = llama_chat_apply_template(
-            chat_template, &message, 1, true,
+            chat_template, messages, 2, true,
             formatted_prompt.data(), static_cast<int32_t>(formatted_prompt.size()));
-    if (formatted_size < 0) return env->NewStringUTF("");
+    if (formatted_size < 0) { last_stop_reason = "CHAT_TEMPLATE_ERROR"; return env->NewStringUTF(""); }
     if (static_cast<size_t>(formatted_size) >= formatted_prompt.size()) {
         formatted_prompt.resize(static_cast<size_t>(formatted_size) + 1);
         formatted_size = llama_chat_apply_template(
-                chat_template, &message, 1, true,
+                chat_template, messages, 2, true,
                 formatted_prompt.data(), static_cast<int32_t>(formatted_prompt.size()));
     }
     if (formatted_size <= 0 ||
         static_cast<size_t>(formatted_size) >= formatted_prompt.size()) {
+        last_stop_reason = "CHAT_TEMPLATE_ERROR";
         return env->NewStringUTF("");
     }
     const std::string formatted_text(formatted_prompt.data(), static_cast<size_t>(formatted_size));
@@ -281,7 +302,10 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
                 vocab, formatted_text.c_str(), static_cast<int32_t>(formatted_text.size()),
                 tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     }
-    if (token_count <= 0 || token_count >= ctx_limit - 1) return env->NewStringUTF("");
+    if (token_count <= 0 || token_count >= ctx_limit - 1) {
+        last_stop_reason = "PROMPT_EXCEEDS_CONTEXT";
+        return env->NewStringUTF("");
+    }
     tokens.resize(static_cast<size_t>(token_count));
 
     llama_memory_clear(llama_get_memory(context), true);
@@ -312,10 +336,14 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     const llama_token eos = llama_vocab_eos(vocab);
     const llama_token eot = llama_vocab_eot(vocab);
     char piece[256];
+    last_stop_reason = "MAX_TOKENS";
 
     for (int32_t i = 0; i < generation_limit && token_count + i < ctx_limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler.get(), context, -1);
-        if (token == eos || token == eot) break;
+        if (token == eos || token == eot) {
+            last_stop_reason = token == eos ? "EOS" : "EOT";
+            break;
+        }
 
         int32_t piece_size = llama_token_to_piece(vocab, token, piece,
                 static_cast<int32_t>(sizeof(piece)), 0, true);
@@ -329,9 +357,12 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
         }
 
         llama_batch batch = llama_batch_get_one(const_cast<llama_token *>(&token), 1);
-        if (llama_decode(context, batch) != 0) break;
+        if (llama_decode(context, batch) != 0) { last_stop_reason = "DECODE_ERROR"; break; }
     }
 
+    if (last_stop_reason == "MAX_TOKENS" && token_count + generation_limit >= ctx_limit) {
+        last_stop_reason = "CONTEXT_LIMIT";
+    }
     sampler.reset();
     llama_memory_clear(llama_get_memory(context), true);
     return utf8_to_java_string(env, output);
