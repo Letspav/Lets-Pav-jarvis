@@ -188,7 +188,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     scope.launch {
                         isResponding = true
                         try {
-                            handleQuestion(recognized, messages, assistantEngine, onSpeak)
+                            handleQuestion(context, recognized, messages, assistantEngine, onSpeak)
                         } catch (_: Exception) {
                             messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
                         } finally {
@@ -328,7 +328,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                                 scope.launch {
                                     isResponding = true
                                     try {
-                                        handleQuestion(question, messages, assistantEngine, onSpeak)
+                                        handleQuestion(context, question, messages, assistantEngine, onSpeak)
                                     } catch (_: Exception) {
                                         messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
                                     } finally {
@@ -441,6 +441,7 @@ private fun MessageBubble(message: ChatMessage) {
 }
 
 private suspend fun handleQuestion(
+    context: Context,
     question: String,
     messages: MutableList<ChatMessage>,
     assistantEngine: AssistantEngine,
@@ -455,6 +456,54 @@ private suspend fun handleQuestion(
         return
     }
 
+    val trimmed = question.trim()
+    val normalizedCommand = trimmed.lowercase(Locale.ROOT)
+
+    if (normalizedCommand.startsWith("запомни ")) {
+        val fact = trimmed.substringAfter(' ').trim().trimEnd('.', '!')
+        val answer = if (fact.isNotBlank() && LocalAssistantMemory.remember(context, fact)) {
+            "Запомнил и сохранил на этом телефоне: $fact"
+        } else {
+            "Не получилось сохранить. Напиши после команды, что именно нужно запомнить."
+        }
+        messages.add(ChatMessage(question, true))
+        messages.add(ChatMessage(answer, false))
+        onSpeak(answer)
+        return
+    }
+
+    if (normalizedCommand in setOf("что ты помнишь", "покажи память", "моя память")) {
+        val facts = LocalAssistantMemory.load(context)
+        val answer = if (facts.isEmpty()) {
+            "Пока ничего отдельно не сохранено. Можешь написать: «Запомни: ...»"
+        } else {
+            "Вот что я храню в локальной памяти:\n" + facts.mapIndexed { index, fact -> (index + 1).toString() + ". " + fact }.joinToString("\n")
+        }
+        messages.add(ChatMessage(question, true))
+        messages.add(ChatMessage(answer, false))
+        onSpeak(answer)
+        return
+    }
+
+    if (normalizedCommand in setOf("забудь память", "очисти память", "удали память")) {
+        LocalAssistantMemory.clear(context)
+        val answer = "Отдельная память очищена. История переписки не затронута."
+        messages.add(ChatMessage(question, true))
+        messages.add(ChatMessage(answer, false))
+        onSpeak(answer)
+        return
+    }
+
+    if (normalizedCommand.startsWith("забудь:")) {
+        val phrase = trimmed.substringAfter(':').trim()
+        val removed = LocalAssistantMemory.forget(context, phrase)
+        val answer = if (removed) "Удалил из памяти запись: $phrase" else "Такой записи в памяти не нашёл."
+        messages.add(ChatMessage(question, true))
+        messages.add(ChatMessage(answer, false))
+        onSpeak(answer)
+        return
+    }
+
     messages.add(ChatMessage(question, true))
     val previousTurns = messages.dropLast(1).map { message ->
         ConversationTurn(
@@ -463,7 +512,7 @@ private suspend fun handleQuestion(
         )
     }
     val conversation = ConversationContext.limit(previousTurns)
-    val answer = assistantEngine.respond(question, conversation)
+    val answer = assistantEngine.respond(question, conversation, LocalAssistantMemory.load(context))
     messages.add(ChatMessage(answer, false))
     onSpeak(answer)
 }
