@@ -50,7 +50,7 @@ class AssistantEngineTest {
         val prompt = PromptContextBudget.fit(
             memory = listOf("memory"),
             conversation = turns,
-            maxPromptTokens = 10,
+            maxPromptTokens = 12,
             tokenCount = { it.length },
             buildPrompt = { memory, history -> memory.joinToString() + history.joinToString { it.content } }
         )
