@@ -15,10 +15,12 @@ internal object LocalModelStore {
     private const val MODEL_NAME = "jarvis-model.gguf"
     private const val BACKUP_NAME = "$MODEL_NAME.bak"
     private const val SAFETY_MARGIN_BYTES = 32L * 1024L * 1024L
+    private const val STAGED_FILE_MAX_AGE_MS = 24L * 60L * 60L * 1000L
 
     fun existingModel(context: Context): File? {
         val modelsDir = File(context.filesDir, "models")
         recoverInterruptedCommit(modelsDir)
+        cleanupStaleStagedModels(modelsDir)
         return File(modelsDir, MODEL_NAME).takeIf { it.isFile && it.length() > 0L }
     }
 
@@ -110,6 +112,16 @@ internal object LocalModelStore {
     fun discardStagedModel(file: File) {
         val candidate = file.canonicalFile
         if (candidate.name.endsWith(".pending.gguf")) candidate.delete()
+    }
+
+    /** Removes abandoned imports only after a full day, never a currently active import. */
+    internal fun cleanupStaleStagedModels(modelsDir: File, nowMillis: Long = System.currentTimeMillis()) {
+        modelsDir.listFiles()
+            ?.filter { file ->
+                file.isFile && file.name.endsWith(".pending.gguf") &&
+                    nowMillis - file.lastModified() > STAGED_FILE_MAX_AGE_MS
+            }
+            ?.forEach { it.delete() }
     }
 
     private fun recoverInterruptedCommit(modelsDir: File) {
