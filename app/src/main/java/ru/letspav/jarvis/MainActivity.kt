@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         speechEngine = TextToSpeech(this, this)
-        setContent { JarvisScreen(onSpeak = { speak(it) }) }
+        setContent { JarvisScreen(onSpeak = { text, onChunkStarted -> speak(text, onChunkStarted) }) }
     }
 
     override fun onInit(status: Int) {
