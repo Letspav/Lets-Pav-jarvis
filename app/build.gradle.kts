@@ -16,8 +16,23 @@ android {
         versionName = "0.4.7"
     }
 
+    flavorDimensions += "runtime"
+    productFlavors {
+        create("production") {
+            dimension = "runtime"
+            buildConfigField("boolean", "LOCAL_RUNTIME_TEST", "false")
+        }
+        create("localRuntime") {
+            dimension = "runtime"
+            applicationIdSuffix = ".localtest"
+            versionNameSuffix = "-localtest"
+            buildConfigField("boolean", "LOCAL_RUNTIME_TEST", "true")
+        }
+    }
+
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     compileOptions {

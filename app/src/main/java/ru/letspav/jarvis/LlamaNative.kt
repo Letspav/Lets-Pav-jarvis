@@ -41,5 +41,8 @@ internal object LlamaNative {
     /** Returns 0 on success; non-zero values describe a failed load stage. */
     external fun nativeLoadModel(absolutePath: String): Int
 
+    /** Runs bounded greedy decoding on the loaded local model. Empty means unavailable or failed. */
+    external fun nativeGenerate(prompt: String, maxTokens: Int): String
+
     external fun nativeUnloadModel()
 }

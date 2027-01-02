@@ -47,15 +47,21 @@ jobs:
           path: ~/.android/debug.keystore
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
 
-      - name: Run unit tests
-        run: gradle testDebugUnitTest
+      - name: Run production unit tests
+        run: gradle testProductionDebugUnitTest
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build production debug APK
+        run: gradle assembleProductionDebug
 
-      - name: Upload APK
+      - name: Verify production application ID
+        run: |
+          APK="app/build/outputs/apk/production/debug/app-production-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='ru.letspav.jarvis'"
+
+      - name: Upload production APK
         uses: actions/upload-artifact@v4
         with:
           name: lets-pav-jarvis-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: app/build/outputs/apk/production/debug/app-production-debug.apk
           if-no-files-found: error
