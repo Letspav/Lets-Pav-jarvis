@@ -251,7 +251,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
         if (required_tokens >= static_cast<size_t>(ctx_limit)) return env->NewStringUTF("");
         tokens.resize(required_tokens);
         token_count = llama_tokenize(
-                vocab, input.c_str(), static_cast<int32_t>(input.size()),
+                vocab, formatted_text.c_str(), static_cast<int32_t>(formatted_text.size()),
                 tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     }
     if (token_count <= 0 || token_count >= ctx_limit - 1) return env->NewStringUTF("");
