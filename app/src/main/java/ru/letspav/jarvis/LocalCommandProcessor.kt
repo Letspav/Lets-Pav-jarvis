@@ -10,7 +10,51 @@ import java.util.Locale
  */
 internal object LocalCommandProcessor {
     fun capabilitiesReply(question: String): String? {
-        val normalized = question.lowercase(Locale.ROOT).trim().replace(Regex("[!?.,]+$"), "")
+        val normalized = question.lowercase(Locale.ROOT).trim()
+            .replace(Regex("[!?.,]+$"), "")
+            .replace(Regex("\\s+"), " ")
+
+        // Personal facts must never be guessed by a small language model. Answer
+        // identity questions deterministically before inference can invent details.
+        val asksAboutAssistantResidence =
+            Regex("""\bты\b.*\b(живешь|живёшь|находишься)\b|\b(живешь|живёшь|находишься)\b.*\bты\b""")
+                .containsMatchIn(normalized) ||
+                normalized in setOf("где живешь", "где живёшь", "твой адрес")
+        val asksAboutAssistantAgeOrPassport =
+            Regex("""(сколько|какой).*тебе.*лет|тебе.*лет""").containsMatchIn(normalized) ||
+                normalized in setOf(
+                    "какой у тебя возраст", "у тебя есть паспорт", "у тебя паспорт есть",
+                    "ты человек", "у тебя есть семья"
+                )
+        val asksAboutAssistantBiography =
+            Regex(
+                """\b(твоя\s+фамилия|как(ая|ой)\s+у\s+тебя\s+фамилия|у\s+тебя\s+есть\s+фамилия|где\s+ты\s+родился|в\s+каком\s+городе\s+ты\s+родился|когда\s+ты\s+родился|в\s+каком\s+году\s+ты\s+родился|твоя\s+дата\s+рождения|год\s+твоего\s+рождения)\b"""
+            ).containsMatchIn(normalized) ||
+                Regex("""\b(ты\s+родился\s+в\s+\d{4}|тебе\s+\d+\s+лет)\b""")
+                    .containsMatchIn(normalized)
+        if (asksAboutAssistantResidence || asksAboutAssistantAgeOrPassport || asksAboutAssistantBiography) {
+            return "Я программа, у меня нет человеческой биографии. Так что вопрос забавный, но немного глупый. Давай лучше о чём-нибудь полезном."
+        }
+
+        val asksAboutUserPersonalFacts =
+            Regex(
+                """\b(где\s+я\s+(живу|проживаю|нахожусь)|я\s+(живу|проживаю)\s+где|(?:в\s+каком|из\s+какого)\s+городе\s+(?:я\s+)?(?:живу|нахожусь|проживаю)|я\s+из\s+какого\s+города|откуда\s+я)\b"""
+            ).containsMatchIn(normalized) ||
+                Regex(
+                    """\b(сколько\s+мне(?:\s+лет)?|как\s+меня\s+зовут|кем\s+я\s+работаю|где\s+я\s+работаю|какой\s+у\s+меня\s+адрес|мой\s+адрес|мой\s+город|мой\s+возраст|моя\s+работа|где\s+находится\s+мой\s+дом)\b"""
+                ).containsMatchIn(normalized) ||
+                normalized in setOf(
+                    "мой адрес", "какой у меня адрес", "сколько мне лет", "сколько мне",
+                    "какой у меня возраст", "у меня есть паспорт", "где находится мой дом",
+                    "мой город", "как меня зовут", "кем я работаю", "где я работаю"
+                )
+        if (asksAboutUserPersonalFacts) {
+            return "Я не знаю этого достоверно. Не буду угадывать твой адрес, место жительства, возраст или личные данные. Сообщай такие сведения только если сам считаешь нужным."
+        }
+
+        if (normalized in setOf("кто тебя создал", "кто тебя разработал", "кто твой создатель")) {
+            return "Я локальный помощник Жора в приложении LET'S PAV JARVIS. Меня разработали для этого приложения; я не человек и не обладаю собственной биографией."
+        }
         val asksAboutCapabilities = normalized in setOf(
             "что ты умеешь", "что умеешь", "что ты можешь", "что можешь",
             "какие у тебя возможности", "расскажи что ты умеешь", "чем ты можешь помочь"
