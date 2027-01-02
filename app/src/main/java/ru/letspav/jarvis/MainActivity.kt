@@ -638,10 +638,10 @@ private suspend fun handleQuestion(
         val partial = ThinkingTextFilter.clean(rawPartial)
         if (partial.startsWith(latestStreamedText)) {
             latestStreamedText = partial
-            messages[assistantMessageIndex] = ChatMessage(partial, false)
 
-            // Speak only complete sentences while the model continues generating.
-            // The first chunk flushes stale speech; later chunks are queued in order.
+            // Queue speech before publishing the same text to Compose. This keeps the
+            // visible answer close to the spoken progress instead of printing the whole
+            // response while Android TTS is still waiting for its first phrase.
             speechChunker.takeCompleted(partial)?.let { chunk ->
                 if (!hasQueuedSpeech) {
                     onSpeak(chunk)
@@ -649,6 +649,7 @@ private suspend fun handleQuestion(
                 } else {
                     onSpeakQueued(chunk)
                 }
+                messages[assistantMessageIndex] = ChatMessage(partial, false)
             }
         }
     }
