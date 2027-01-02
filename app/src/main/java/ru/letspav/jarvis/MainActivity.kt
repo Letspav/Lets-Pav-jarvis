@@ -57,7 +57,7 @@ internal object ChatHistoryExport {
         appendLine("LET'S PAV JARVIS — история переписки")
         appendLine()
         messages.forEachIndexed { index, message ->
-            appendLine("${index + 1}. ${if (message.fromUser) "Пользователь" else "JARVIS"}:")
+            appendLine("${index + 1}. ${if (message.fromUser) "Пользователь" else "ЖОРА"}:")
             appendLine(message.text)
             appendLine()
         }
@@ -251,7 +251,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     value = input,
                     onValueChange = { input = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Сообщение для Джарвиса", color = JarvisMuted) },
+                    label = { Text("Сообщение для Жоры", color = JarvisMuted) },
                     maxLines = 3,
                     shape = RoundedCornerShape(18.dp)
                 )
@@ -391,7 +391,7 @@ private fun Header() {
                 fontWeight = FontWeight.Bold
             )
             Text(
-                "J A R V I S",
+                "Ж О Р А",
                 color = JarvisCyan,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.Bold
@@ -428,7 +428,7 @@ private fun MessageBubble(message: ChatMessage) {
         ) {
             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
                 Text(
-                    if (message.fromUser) "ТЫ" else "JARVIS",
+                    if (message.fromUser) "ТЫ" else "ЖОРА",
                     color = if (message.fromUser) JarvisCyan else Color(0xFF78DDF8),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold
@@ -459,8 +459,8 @@ private suspend fun handleQuestion(
     val trimmed = question.trim()
     val normalizedCommand = trimmed.lowercase(Locale.ROOT)
 
-    if (normalizedCommand.startsWith("запомни ")) {
-        val fact = trimmed.substringAfter(' ').trim().trimEnd('.', '!')
+    if ((normalizedCommand.startsWith("запомни ") || normalizedCommand.startsWith("запомни:"))) {
+        val fact = trimmed.removePrefix(trimmed.take(7)).trim().trimStart(':').trim().trimEnd('.', '!')
         val answer = if (fact.isNotBlank() && LocalAssistantMemory.remember(context, fact)) {
             "Запомнил и сохранил на этом телефоне: $fact"
         } else {
