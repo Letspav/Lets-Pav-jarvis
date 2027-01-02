@@ -629,7 +629,7 @@ private suspend fun handleQuestion(
         messages[assistantMessageIndex] = ChatMessage(partial, false)
         // Speak each complete sentence as soon as the model produces it.
         // The first sentence replaces any queued speech; later sentences are appended.
-        val boundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\\n' }
+        val boundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
         if (boundary >= spokenCharacters) {
             val chunk = partial.substring(spokenCharacters, boundary + 1).trim()
             if (chunk.isNotBlank()) {
