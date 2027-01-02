@@ -16,6 +16,25 @@ class LocalCommandProcessorTest {
     }
 
     @Test
+    fun supportsAdditionalSpokenOperatorFormsWithoutChangingOtherWords() {
+        assertEquals("Получилось: 15.", LocalCommandProcessor.calculate("5 х 3"))
+        assertEquals("Получилось: 15.", LocalCommandProcessor.calculate("5 умножь на 3"))
+        assertEquals("Получилось: 7.", LocalCommandProcessor.calculate("10 вычти 3"))
+        assertEquals("Получилось: 12.", LocalCommandProcessor.calculate("8 прибавь 4"))
+        assertNull(LocalCommandProcessor.calculate("хочу поговорить"))
+    }
+
+    @Test
+    fun malformedCalculatorRequestsNeverBecomeAiPrompts() {
+        assertTrue(LocalCommandProcessor.isCalculationRequest("посчитай 12 плюс"))
+        assertTrue(LocalCommandProcessor.isCalculationRequest("сколько будет 12 умножить на"))
+        assertEquals(
+            "Не разобрал выражение. Повтори пример целиком, не добавляя лишних действий.",
+            LocalCommandProcessor.reply("посчитай 12 плюс")
+        )
+    }
+
+    @Test
     fun supportsPrecedenceAndParentheses() {
         assertEquals("Получилось: 14.", LocalCommandProcessor.calculate("2+3*4"))
         assertEquals("Получилось: 20.", LocalCommandProcessor.calculate("(2+3)*4"))
@@ -60,22 +79,30 @@ class LocalCommandProcessorTest {
     }
 
     @Test
+    fun answersCapabilityQuestionFromItsOwnPerspective() {
+        val answer = LocalCommandProcessor.capabilitiesReply("Что ты умеешь?")
+        assertTrue(answer!!.startsWith("Я Жора"))
+        assertTrue(answer.contains("Я могу"))
+        assertNull(LocalCommandProcessor.capabilitiesReply("что умею я"))
+    }
+
+    @Test
     fun routesGreetingHelpAndStatus() {
         val greeting = LocalCommandProcessor.reply("привет")
-        assertTrue(greeting.contains("Я на связи"))
+        assertTrue(greeting.contains("Жора на связи"))
 
         val help = LocalCommandProcessor.reply("что умеешь")
         assertTrue(help.contains("считать примеры"))
         assertTrue(help.contains("скобками"))
 
         val status = LocalCommandProcessor.reply("как дела")
-        assertTrue(status.contains("Полноценный ИИ пока не подключён"))
+        assertTrue(status.contains("без большой модели"))
     }
 
     @Test
     fun unknownCommandGetsOfflineFallback() {
         assertEquals(
-            "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель.",
+            "Пока не умею это делать. Сейчас доступны дата, время и вычисления. Не буду изображать гения на пустом месте: для свободного диалога нужна локальная ИИ-модель.",
             LocalCommandProcessor.reply("включи двигатель")
         )
     }

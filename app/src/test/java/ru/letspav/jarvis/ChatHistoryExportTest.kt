@@ -12,7 +12,7 @@ class ChatHistoryExportTest {
         )
 
         assertEquals(
-            "LET'S PAV JARVIS — история переписки\n\n1. Пользователь:\nПривет\n\n2. JARVIS:\nЗдравствуй\n\n",
+            "LET'S PAV JARVIS — история переписки\n\n1. Пользователь:\nПривет\n\n2. ЖОРА:\nЗдравствуй\n\n",
             ChatHistoryExport.format(messages)
         )
     }

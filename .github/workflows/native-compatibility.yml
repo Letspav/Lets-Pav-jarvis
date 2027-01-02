@@ -3,9 +3,16 @@ name: Android native compatibility probe
 on:
   push:
     paths:
+      - ".gitmodules"
       - ".github/workflows/native-compatibility.yml"
-      - "docs/ANDROID_RUNTIME_COMPATIBILITY.md"
       - "native/android/**"
+      - "third_party/llama.cpp"
+  pull_request:
+    paths:
+      - ".gitmodules"
+      - ".github/workflows/native-compatibility.yml"
+      - "native/android/**"
+      - "third_party/llama.cpp"
   workflow_dispatch:
 
 permissions:
@@ -21,15 +28,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout JARVIS
-        uses: actions/checkout@v4
-
-      - name: Checkout pinned llama.cpp
+      - name: Checkout JARVIS and pinned llama.cpp
         uses: actions/checkout@v4
         with:
-          repository: ggml-org/llama.cpp
-          ref: 8ca5a8008b57aa39f2601546c0d07912045080a5
-          path: third_party/llama.cpp
+          submodules: recursive
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
@@ -41,27 +43,12 @@ jobs:
           sdkmanager "ndk;29.0.13113456" "cmake;3.31.6"
           yes | sdkmanager --licenses >/dev/null
 
-      - name: Configure native runtime for Android API 26
+      - name: Verify pinned llama.cpp source
         run: |
-          NDK="$ANDROID_HOME/ndk/29.0.13113456"
-          cmake -S third_party/llama.cpp -B build-android-api26 \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=26 \
-            -DANDROID_STL=c++_shared \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DGGML_NATIVE=OFF \
-            -DGGML_OPENMP=OFF \
-            -DGGML_BACKEND_DL=ON \
-            -DLLAMA_BUILD_TESTS=OFF \
-            -DLLAMA_BUILD_EXAMPLES=OFF \
-            -DLLAMA_BUILD_TOOLS=OFF \
-            -DLLAMA_BUILD_SERVER=OFF
+          test -f third_party/llama.cpp/include/llama.h
+          test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "1642219b9d39a152f273ed18627efc509affa075"
 
-      - name: Build llama native library
-        run: cmake --build build-android-api26 --target llama -j2
-
-      - name: Configure low-memory JNI runtime
+      - name: Configure JARVIS JNI runtime for Android API 26
         run: |
           NDK="$ANDROID_HOME/ndk/29.0.13113456"
           cmake -S native/android -B build-android-jni \
@@ -71,38 +58,15 @@ jobs:
             -DANDROID_STL=c++_shared \
             -DCMAKE_BUILD_TYPE=Release
 
-      - name: Build JARVIS JNI runtime
+      - name: Build static llama/ggml runtime and JARVIS JNI library
         run: cmake --build build-android-jni --target jarvis-llama -j2
-
-      - name: Verify and package native libraries
-        run: |
-          mkdir -p native-artifact
-          cp build-android-api26/bin/libllama.so native-artifact/
-          cp build-android-api26/bin/libggml*.so native-artifact/
-          cp build-android-jni/bin/libjarvis-llama.so native-artifact/
-          cp "$ANDROID_HOME/ndk/29.0.13113456/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" native-artifact/
-          test -s native-artifact/libllama.so
-          test -s native-artifact/libggml.so
-          test -s native-artifact/libggml-base.so
-          test -s native-artifact/libggml-cpu.so
-          test -s native-artifact/libjarvis-llama.so
-          test -s native-artifact/libc++_shared.so
-          {
-            echo "Target: Android arm64-v8a"
-            echo "Minimum API: 26"
-            echo "JARVIS JNI profile: context<=2048, batch=64, threads=2"
-            echo "llama.cpp commit: 8ca5a8008b57aa39f2601546c0d07912045080a5"
-            echo
-            sha256sum native-artifact/*.so
-            echo
-            du -h native-artifact/*.so
-          } > native-artifact/MANIFEST.txt
-          cat native-artifact/MANIFEST.txt
 
       - name: Verify JNI exports and native dependencies
         run: |
-          LLVM_BIN="$ANDROID_HOME/ndk/29.0.13113456/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          JNI_LIB="native-artifact/libjarvis-llama.so"
+          NDK="$ANDROID_HOME/ndk/29.0.13113456"
+          LLVM_BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          JNI_LIB="build-android-jni/bin/libjarvis-llama.so"
+          test -s "$JNI_LIB"
           for symbol in \
             Java_ru_letspav_jarvis_LlamaNative_nativeSystemInfo \
             Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel \
@@ -111,8 +75,11 @@ jobs:
           done
           echo "JNI dynamic dependencies:"
           "$LLVM_BIN/llvm-readelf" -d "$JNI_LIB" | grep NEEDED
-          echo "llama.cpp dynamic dependencies:"
-          "$LLVM_BIN/llvm-readelf" -d native-artifact/libllama.so | grep NEEDED
+          mkdir -p native-artifact
+          cp "$JNI_LIB" native-artifact/
+          cp "$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so" native-artifact/
+          sha256sum native-artifact/*.so > native-artifact/SHA256SUMS
+          du -h native-artifact/*.so
 
       - name: Upload native libraries
         uses: actions/upload-artifact@v4
