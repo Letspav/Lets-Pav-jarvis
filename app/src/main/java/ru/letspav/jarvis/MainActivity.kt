@@ -560,6 +560,10 @@ private suspend fun handleQuestion(
     onSpeakQueued: (String) -> Unit
 ) {
     val normalized = question.lowercase(Locale.ROOT).trim()
+    val trimmed = question.trim()
+    val normalizedCommand = trimmed.lowercase(Locale.ROOT)
+        .replace(Regex("[!?.,]+$"), "")
+        .replace(Regex("\\s+"), " ")
     if (normalized in setOf("очистить историю", "очисти историю", "сбросить чат", "очисти чат")) {
         messages.clear()
         val answer = "История диалога очищена. Начинаем с чистого листа."
