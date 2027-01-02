@@ -91,6 +91,17 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val languageResult = speechEngine?.setLanguage(Locale("ru", "RU"))
             ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                 languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            if (ttsReady) {
+                // Prefer the best installed offline Russian voice. Never download or use a paid service.
+                val offlineRussianVoice = speechEngine?.voices
+                    ?.filter { it.locale.language == "ru" && !it.isNetworkConnectionRequired }
+                    ?.maxByOrNull { it.quality }
+                if (offlineRussianVoice != null) {
+                    speechEngine?.voice = offlineRussianVoice
+                }
+                speechEngine?.setSpeechRate(1.08f)
+                speechEngine?.setPitch(1.0f)
+            }
         }
     }
 
