@@ -19,7 +19,6 @@ internal object LlamaNative {
     @Volatile
     private var loadFailure: String? = null
 
-    private const val GENERATION_TIMEOUT_MS = 10_000
 
     @Synchronized
     fun loadLibraryIfAvailable(): Boolean {
@@ -48,11 +47,12 @@ internal object LlamaNative {
     suspend fun generate(
         prompt: String,
         maxTokens: Int = 160,
+        timeoutMs: Int = 10_000,
         onPartial: (String) -> Unit = {}
     ): String? = kotlinx.coroutines.coroutineScope {
         if (!loadLibraryIfAvailable()) return@coroutineScope null
         val generation = async(Dispatchers.IO) {
-            runCatching { nativeGenerate(prompt, maxTokens, GENERATION_TIMEOUT_MS) }.getOrNull()
+            runCatching { nativeGenerate(prompt, maxTokens, timeoutMs.coerceIn(10_000, 20_000)) }.getOrNull()
         }
         var lastText = ""
         var lastVisibleText = ""
