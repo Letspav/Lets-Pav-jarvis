@@ -136,15 +136,15 @@ internal class LocalAssistantEngine : AssistantEngine {
                 append("Кратко отвечай по-русски, сразу по сути.\n")
                 val savedFacts = memory.takeLast(10).map { it.trim().take(300) }.filter { it.isNotBlank() }
                 if (savedFacts.isNotEmpty()) {
-                    append("ДОЛГОСРОЧНАЯ ПАМЯТЬ ПОЛЬЗОВАТЕЛЯ:\\n")
-                    savedFacts.forEach { append("- ").append(it).append('\\n') }
+                    append("ДОЛГОСРОЧНАЯ ПАМЯТЬ ПОЛЬЗОВАТЕЛЯ:\n")
+                    savedFacts.forEach { append("- ").append(it).append('\n') }
                 }
                 val recentTurns = conversation.takeLast(6)
                 if (recentTurns.isNotEmpty()) {
-                    append("ПОСЛЕДНИЙ КОНТЕКСТ ДИАЛОГА:\\n")
+                    append("ПОСЛЕДНИЙ КОНТЕКСТ ДИАЛОГА:\n")
                     recentTurns.forEach { turn ->
                         append(if (turn.role == ConversationRole.USER) "Пользователь: " else "Жора: ")
-                        append(turn.content.take(500)).append('\\n')
+                        append(turn.content.take(500)).append('\n')
                     }
                 }
                 if (personalityInstruction.isNotBlank()) {
