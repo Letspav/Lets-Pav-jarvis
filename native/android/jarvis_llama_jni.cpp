@@ -227,8 +227,9 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
         last_error = "Не удалось создать sampler для генерации.";
         return nullptr;
     }
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(40));
-    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.90f, 1));
+    // Qwen3 non-thinking mode defaults: TopK=20, TopP=0.8, Temperature=0.7.
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_k(20));
+    llama_sampler_chain_add(sampler, llama_sampler_init_top_p(0.80f, 1));
     llama_sampler_chain_add(sampler, llama_sampler_init_temp(0.70f));
     llama_sampler_chain_add(sampler, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
 

@@ -136,7 +136,8 @@ internal class LocalAssistantEngine : AssistantEngine {
                     append(turn.content).append("\n<|im_end|>\n")
                 }
                 append("<|im_start|>user\n").append(question)
-                append("\n<|im_end|>\n<|im_start|>assistant\n")
+                // Qwen3 defaults to extended reasoning. Disable it for responsive on-device chat.
+                append(" /no_think\n<|im_end|>\n<|im_start|>assistant\n")
             }
             } ?: run {
                 val detail = "Даже системная инструкция и текущий вопрос не помещаются в окно контекста модели."
