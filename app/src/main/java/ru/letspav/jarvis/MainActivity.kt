@@ -76,6 +76,7 @@ private val JarvisMuted = Color(0xFF91A8BC)
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechEngine: TextToSpeech? = null
     private var ttsReady = false
+    private val pendingSpeech = ArrayDeque<Pair<String, Int>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -98,16 +99,30 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (offlineRussianVoice != null) {
                     speechEngine?.voice = offlineRussianVoice
                 }
-                speechEngine?.setSpeechRate(1.08f)
+                speechEngine?.setSpeechRate(1.12f)
                 speechEngine?.setPitch(1.0f)
             }
+        }
+        // Keep the first streamed phrase if Android is still starting its speech engine.
+        if (ttsReady) {
+            while (pendingSpeech.isNotEmpty()) {
+                val (text, queueMode) = pendingSpeech.removeFirst()
+                speechEngine?.speak(text, queueMode, null, "jarvis_reply_${System.nanoTime()}")
+            }
+        } else {
+            pendingSpeech.clear()
         }
     }
 
     private fun speak(text: String, queueMode: Int = TextToSpeech.QUEUE_FLUSH) {
-        if (ttsReady && text.isNotBlank()) {
-            speechEngine?.speak(text, queueMode, null, "jarvis_reply_${System.nanoTime()}")
+        if (text.isBlank()) return
+        if (!ttsReady) {
+            // Bound the queue so a slow TTS startup cannot accumulate an entire long answer.
+            if (pendingSpeech.size >= 12) pendingSpeech.removeFirst()
+            pendingSpeech.addLast(text to queueMode)
+            return
         }
+        speechEngine?.speak(text, queueMode, null, "jarvis_reply_${System.nanoTime()}")
     }
 
     override fun onDestroy() {
@@ -617,8 +632,10 @@ private suspend fun handleQuestion(
         val sentenceBoundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
         val phraseBoundary = partial.indexOfLast { it.isWhitespace() }
         val available = partial.length - spokenCharacters
-        val firstChunkReady = !speechStarted && available >= 8 && phraseBoundary >= spokenCharacters + 3
-        val nextChunkReady = speechStarted && available >= 16 && phraseBoundary >= spokenCharacters + 8
+        // Speak the first complete word as soon as possible; then send short chunks
+        // continuously instead of waiting for a full sentence.
+        val firstChunkReady = !speechStarted && available >= 5 && phraseBoundary >= spokenCharacters + 3
+        val nextChunkReady = speechStarted && available >= 10 && phraseBoundary >= spokenCharacters + 5
         val chunkEnd = when {
             sentenceBoundary >= spokenCharacters -> sentenceBoundary + 1
             firstChunkReady || nextChunkReady -> phraseBoundary + 1
