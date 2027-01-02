@@ -96,17 +96,26 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
         speechEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                if (utteranceId != activeSpeechId) return
-                speechStartCallback?.invoke()
-                speechStartCallback = null
+                runOnUiThread {
+                    if (utteranceId == activeSpeechId) {
+                        speechStartCallback?.invoke()
+                        speechStartCallback = null
+                    }
+                }
             }
-            override fun onDone(utteranceId: String?) { finishSpeech(utteranceId, null) }
+            override fun onDone(utteranceId: String?) {
+                runOnUiThread { finishSpeech(utteranceId, null) }
+            }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                finishSpeech(utteranceId, IllegalStateException("Ошибка озвучивания"))
+                runOnUiThread {
+                    finishSpeech(utteranceId, IllegalStateException("Ошибка озвучивания"))
+                }
             }
             override fun onError(utteranceId: String?, errorCode: Int) {
-                finishSpeech(utteranceId, IllegalStateException("Ошибка озвучивания: $errorCode"))
+                runOnUiThread {
+                    finishSpeech(utteranceId, IllegalStateException("Ошибка озвучивания: $errorCode"))
+                }
             }
         })
     }
@@ -179,6 +188,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onDestroy() {
+        finishSpeech(activeSpeechId, kotlinx.coroutines.CancellationException("Activity destroyed"))
         speechEngine?.stop()
         speechEngine?.shutdown()
         speechEngine = null
