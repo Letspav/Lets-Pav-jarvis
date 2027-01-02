@@ -2,6 +2,8 @@
 #include <android/log.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -37,6 +39,104 @@ void release_locked() {
         llama_backend_free();
         backend_initialized = false;
     }
+}
+
+// JNI's GetStringUTFChars/NewStringUTF use Modified UTF-8. llama.cpp expects
+// standard UTF-8, so convert explicitly to preserve supplementary characters.
+bool java_string_to_utf8(JNIEnv * env, jstring value, std::string & output) {
+    const jsize length = env->GetStringLength(value);
+    const jchar * chars = env->GetStringChars(value, nullptr);
+    if (chars == nullptr) return false;
+
+    output.clear();
+    output.reserve(static_cast<size_t>(length) * 3);
+    for (jsize i = 0; i < length; ++i) {
+        uint32_t cp = chars[i];
+        if (cp >= 0xD800 && cp <= 0xDBFF) {
+            if (i + 1 < length && chars[i + 1] >= 0xDC00 && chars[i + 1] <= 0xDFFF) {
+                cp = 0x10000 + ((cp - 0xD800) << 10) + (chars[++i] - 0xDC00);
+            } else {
+                cp = 0xFFFD;
+            }
+        } else if (cp >= 0xDC00 && cp <= 0xDFFF) {
+            cp = 0xFFFD;
+        }
+
+        if (cp <= 0x7F) {
+            output.push_back(static_cast<char>(cp));
+        } else if (cp <= 0x7FF) {
+            output.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+            output.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else if (cp <= 0xFFFF) {
+            output.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+            output.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            output.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        } else {
+            output.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+            output.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+            output.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+            output.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+        }
+    }
+    env->ReleaseStringChars(value, chars);
+    return true;
+}
+
+jstring utf8_to_java_string(JNIEnv * env, const std::string & input) {
+    std::vector<jchar> output;
+    output.reserve(input.size());
+    const auto * bytes = reinterpret_cast<const unsigned char *>(input.data());
+    size_t i = 0;
+    while (i < input.size()) {
+        uint32_t cp = 0xFFFD;
+        const unsigned char first = bytes[i];
+        size_t count = 0;
+        if (first <= 0x7F) {
+            cp = first;
+            count = 1;
+        } else if (first >= 0xC2 && first <= 0xDF) {
+            cp = first & 0x1F;
+            count = 2;
+        } else if (first >= 0xE0 && first <= 0xEF) {
+            cp = first & 0x0F;
+            count = 3;
+        } else if (first >= 0xF0 && first <= 0xF4) {
+            cp = first & 0x07;
+            count = 4;
+        }
+
+        bool valid = count != 0 && i + count <= input.size();
+        if (valid) {
+            for (size_t j = 1; j < count; ++j) {
+                if ((bytes[i + j] & 0xC0) != 0x80) {
+                    valid = false;
+                    break;
+                }
+                cp = (cp << 6) | (bytes[i + j] & 0x3F);
+            }
+            if ((count == 2 && cp < 0x80) ||
+                (count == 3 && cp < 0x800) ||
+                (count == 4 && cp < 0x10000) ||
+                (cp >= 0xD800 && cp <= 0xDFFF) || cp > 0x10FFFF) {
+                valid = false;
+            }
+        }
+
+        if (!valid) {
+            cp = 0xFFFD;
+            count = 1;
+        }
+        i += count;
+
+        if (cp <= 0xFFFF) {
+            output.push_back(static_cast<jchar>(cp));
+        } else {
+            cp -= 0x10000;
+            output.push_back(static_cast<jchar>(0xD800 + (cp >> 10)));
+            output.push_back(static_cast<jchar>(0xDC00 + (cp & 0x3FF)));
+        }
+    }
+    return env->NewString(output.data(), static_cast<jsize>(output.size()));
 }
 } // namespace
 
@@ -100,19 +200,20 @@ extern "C"
 JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
         JNIEnv * env, jobject, jstring prompt, jint max_tokens) {
-    if (prompt == nullptr) return env->NewStringUTF("");
+    if (prompt == nullptr || max_tokens <= 0) return env->NewStringUTF("");
 
-    const char * chars = env->GetStringUTFChars(prompt, nullptr);
-    if (chars == nullptr) return env->NewStringUTF("");
-    const std::string input(chars);
-    env->ReleaseStringUTFChars(prompt, chars);
+    std::string input;
+    if (!java_string_to_utf8(env, prompt, input) ||
+        input.empty() || input.size() > static_cast<size_t>(std::numeric_limits<int32_t>::max())) {
+        return env->NewStringUTF("");
+    }
 
     std::lock_guard<std::mutex> lock(runtime_mutex);
     if (model == nullptr || context == nullptr) return env->NewStringUTF("");
 
     const llama_vocab * vocab = llama_model_get_vocab(model);
     const int32_t ctx_limit = static_cast<int32_t>(llama_n_ctx(context));
-    if (input.empty() || ctx_limit <= 0) return env->NewStringUTF("");
+    if (ctx_limit <= 1) return env->NewStringUTF("");
 
     std::vector<llama_token> tokens(input.size() + 16);
     int32_t token_count = llama_tokenize(
@@ -145,7 +246,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
 
     std::string output;
-    const int32_t generation_limit = std::max(1, std::min(static_cast<int32_t>(max_tokens), 256));
+    const int32_t generation_limit = std::min(static_cast<int32_t>(max_tokens), 256);
     const llama_token eos = llama_vocab_eos(vocab);
     const llama_token eot = llama_vocab_eot(vocab);
     char piece[256];
@@ -171,5 +272,5 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
 
     llama_sampler_free(sampler);
     llama_memory_clear(llama_get_memory(context), true);
-    return env->NewStringUTF(output.c_str());
+    return utf8_to_java_string(env, output);
 }
