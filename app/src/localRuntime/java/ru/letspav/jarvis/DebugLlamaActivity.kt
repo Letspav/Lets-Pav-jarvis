@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 /**
@@ -94,7 +95,15 @@ class DebugLlamaActivity : ComponentActivity() {
                 contentResolver.openInputStream(uri)?.use { input ->
                     modelFile.outputStream().use { output -> input.copyTo(output) }
                 } ?: error("Не удалось открыть выбранный файл")
-                check(modelFile.length() > 0L) { "Файл модели пустой" }
+                showStatus("Проверяю размер и SHA-256 модели…")
+                check(modelFile.length() == EXPECTED_MODEL_SIZE) {
+                    "Неверный размер модели: ${modelFile.length()} байт"
+                }
+                val actualSha256 = sha256(modelFile)
+                check(actualSha256.equals(EXPECTED_MODEL_SHA256, ignoreCase = true)) {
+                    "SHA-256 модели не совпадает. Файл повреждён или выбран не тот GGUF."
+                }
+                showStatus("Контрольная сумма верна. Загружаю модель в память…")
                 val result = LlamaNative.nativeLoadModel(modelFile.absolutePath)
                 modelLoaded = result == 0
                 showStatus(
@@ -106,6 +115,21 @@ class DebugLlamaActivity : ComponentActivity() {
                 modelLoaded = false
                 showStatus("Ошибка загрузки: ${error.message}")
             }
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { byte ->
+            "%02x".format(byte.toInt() and 0xff)
         }
     }
 
@@ -145,6 +169,12 @@ class DebugLlamaActivity : ComponentActivity() {
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
     ).apply { bottomMargin = 18 }
+
+    private companion object {
+        const val EXPECTED_MODEL_SIZE = 428_970_080L
+        const val EXPECTED_MODEL_SHA256 =
+            "da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4"
+    }
 
     override fun onDestroy() {
         closing = true
