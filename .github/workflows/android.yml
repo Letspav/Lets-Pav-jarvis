@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit", "perf/preview14h-inference-speed", "fix/preview14i-complete-speech", "fix/preview14j-adaptive-long-answers" ]
+    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit", "perf/preview14h-inference-speed", "fix/preview14i-complete-speech", "fix/preview14j-adaptive-long-answers", "perf/preview14k-streaming-speech" ]
   pull_request:
     branches: [ "main", "feature/llama-inference-prototype" ]
   workflow_dispatch:
@@ -71,7 +71,7 @@ jobs:
           path: ~/.android/debug.keystore
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
       - name: Prepare clearly named test APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14J.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14K.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
