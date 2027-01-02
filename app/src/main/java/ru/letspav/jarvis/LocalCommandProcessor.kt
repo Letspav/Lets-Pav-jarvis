@@ -33,7 +33,11 @@ internal object LocalCommandProcessor {
         val asksAboutAssistantResidence =
             Regex("""\bты\b.*\b(живешь|живёшь|находишься)\b|\b(живешь|живёшь|находишься)\b.*\bты\b""")
                 .containsMatchIn(normalized) ||
-                normalized in setOf("где живешь", "где живёшь", "твой адрес")
+                normalized in setOf(
+                    "где живешь", "где живёшь", "твой адрес",
+                    "ты откуда", "откуда ты", "из какого ты города",
+                    "ты из какого города", "где ты живешь", "где ты живёшь"
+                )
         val asksAboutAssistantAgeOrPassport =
             Regex("""(сколько|какой).*тебе.*лет|тебе.*лет""").containsMatchIn(normalized) ||
                 normalized in setOf(
