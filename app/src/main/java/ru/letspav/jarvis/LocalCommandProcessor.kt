@@ -42,7 +42,11 @@ internal object LocalCommandProcessor {
             "помощь" in normalized || "что умеешь" in normalized || "какие команды" in normalized ->
                 "Я Жора. Пока умею сообщать дату и время, считать примеры со скобками, принимать голосовой ввод и озвучивать ответы. Свободный умный диалог заработает после подключения локальной модели. Например: «сколько будет 125 умножить на 8 плюс 20»."
             else ->
-                "Пока не умею это делат    internal fun isCalculationRequest(question: String): Boolean {
+                "Пока не умею это делать. Сейчас доступны дата, время и вычисления. Не буду изображать гения на пустом месте: для свободного диалога нужна локальная ИИ-модель."
+        }
+    }
+
+    internal fun isCalculationRequest(question: String): Boolean {
         val normalized = question.lowercase(Locale.ROOT).trim()
         val explicitCommand = Regex("""^(сколько будет|посчитай|вычисли|реши пример|реши)\b""")
             .containsMatchIn(normalized)
@@ -77,11 +81,6 @@ internal object LocalCommandProcessor {
         } catch (_: NumberFormatException) {
             "Слишком большое или некорректное число."
         } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: ArithmeticException) {
-            "На ноль делить нельзя."
-        }
-    }   } catch (_: IllegalArgumentException) {
             null
         } catch (_: ArithmeticException) {
             "На ноль делить нельзя."
