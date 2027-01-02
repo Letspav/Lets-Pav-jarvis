@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression" ]
+    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit" ]
   pull_request:
     branches: [ "main", "feature/llama-inference-prototype" ]
   workflow_dispatch:
@@ -99,11 +99,11 @@ jobs:
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
 
       - name: Prepare clearly named test APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14F.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14G.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LETS_PAV_JARVIS_PREVIEW14F
-          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14F.apk
+          name: LETS_PAV_JARVIS_PREVIEW14G
+          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14G.apk
           if-no-files-found: error
