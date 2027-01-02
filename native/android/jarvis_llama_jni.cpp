@@ -20,12 +20,39 @@ std::mutex runtime_mutex;
 // Read independently from the UI thread; never wait for runtime_mutex.
 std::atomic<int> generation_stage{0};
 std::atomic<int> generation_tokens{0};
+std::atomic<int64_t> generation_deadline_ns{0};
 std::mutex partial_output_mutex;
 std::string partial_output;
 llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_initialized = false;
 std::string last_error = "Нет данных о последней генерации.";
+
+int64_t steady_clock_now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool generation_abort_callback(void *) {
+    const int64_t deadline = generation_deadline_ns.load(std::memory_order_relaxed);
+    return deadline > 0 && steady_clock_now_ns() >= deadline;
+}
+
+class GenerationDeadlineGuard {
+public:
+    explicit GenerationDeadlineGuard(const std::chrono::steady_clock::time_point & deadline) {
+        const int64_t deadline_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                deadline.time_since_epoch()).count();
+        generation_deadline_ns.store(deadline_ns, std::memory_order_relaxed);
+    }
+
+    ~GenerationDeadlineGuard() {
+        generation_deadline_ns.store(0, std::memory_order_relaxed);
+    }
+
+    GenerationDeadlineGuard(const GenerationDeadlineGuard &) = delete;
+    GenerationDeadlineGuard & operator=(const GenerationDeadlineGuard &) = delete;
+};
 
 size_t complete_utf8_prefix(const std::string & text) {
     if (text.empty()) return 0;
@@ -152,6 +179,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
         release_locked();
         return 3;
     }
+    llama_set_abort_callback(context, generation_abort_callback, nullptr);
 
     log_info("Model and low-memory context loaded.");
     return 0;
@@ -184,6 +212,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     const int32_t bounded_timeout_ms = std::clamp(timeout_ms, 1000, 300000);
     const auto deadline = std::chrono::steady_clock::now() +
             std::chrono::milliseconds(bounded_timeout_ms);
+    GenerationDeadlineGuard deadline_guard(deadline);
     if (model == nullptr || context == nullptr) {
         generation_stage.store(6, std::memory_order_relaxed);
         last_error = "Нативная модель или контекст не загружены.";
@@ -288,6 +317,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     llama_batch_ext_free(batch);
     llama_sampler_free(sampler);
+    timed_out = timed_out || std::chrono::steady_clock::now() >= deadline;
     if (timed_out) {
         generation_stage.store(7, std::memory_order_relaxed);
         last_error = "Генерация превысила лимит времени 120 секунд. Нативный вызов остановлен по безопасной границе токена.";
