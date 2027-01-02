@@ -105,5 +105,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LETS_PAV_JARVIS_PREVIEW14F
-          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14E.apk
+          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14F.apk
           if-no-files-found: error
