@@ -65,7 +65,7 @@ void release_locked() {
 
 bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt, std::vector<llama_token> & tokens) {
     const int32_t required = llama_tokenize(vocab, prompt.c_str(),
-            static_cast<int32_t>(prompt.size()), nullptr, 0, true, false);
+            static_cast<int32_t>(prompt.size()), nullptr, 0, true, true);
     if (required >= 0) return false;
     const int32_t capacity = -required;
     if (capacity <= 0 || capacity > static_cast<int32_t>(CONTEXT_LIMIT)) return false;

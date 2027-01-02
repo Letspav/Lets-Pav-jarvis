@@ -14,7 +14,7 @@ android {
     buildTypes {
         getByName("debug") {
             // Install preview builds alongside the user's existing app until its signing key is recovered; each preview uses a unique package ID.
-            applicationIdSuffix = ".preview3"
+            applicationIdSuffix = ".preview4"
             versionNameSuffix = "-preview"
         }
     }
