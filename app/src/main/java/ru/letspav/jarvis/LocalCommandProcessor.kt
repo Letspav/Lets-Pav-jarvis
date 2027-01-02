@@ -9,10 +9,15 @@ import java.util.Locale
  * The clock is injectable so date/time routing can be tested deterministically.
  */
 internal object LocalCommandProcessor {
-    fun capabilitiesReply(question: String): String? {
+    fun capabilitiesReply(question: String, memory: List<String> = emptyList()): String? {
         val normalized = question.lowercase(Locale.ROOT).trim()
             .replace(Regex("[!?.,]+$"), "")
             .replace(Regex("\\s+"), " ")
+
+        // Жора's own name is fixed application identity, not a model-generated fact.
+        if (normalized in setOf("как тебя зовут", "как тебя называть", "твое имя", "твоё имя", "кто ты")) {
+            return "Меня зовут Жора. Я локальный помощник в LET'S PAV JARVIS."
+        }
 
         // Personal facts must never be guessed by a small language model. Answer
         // identity questions deterministically before inference can invent details.
@@ -49,6 +54,14 @@ internal object LocalCommandProcessor {
                     "мой город", "как меня зовут", "кем я работаю", "где я работаю"
                 )
         if (asksAboutUserPersonalFacts) {
+            val asksForName = normalized in setOf("как меня зовут", "мое имя", "моё имя")
+            if (asksForName) {
+                val savedName = memory.asReversed().firstNotNullOfOrNull { fact ->
+                    Regex("""(?:меня зовут|мо[её] имя)\\s+([^.!?,\\n]+)""", RegexOption.IGNORE_CASE)
+                        .find(fact)?.groupValues?.get(1)?.trim()
+                }
+                if (!savedName.isNullOrBlank()) return "Тебя зовут $savedName."
+            }
             return "Я не знаю этого достоверно. Не буду угадывать твой адрес, место жительства, возраст или личные данные. Сообщай такие сведения только если сам считаешь нужным."
         }
 
