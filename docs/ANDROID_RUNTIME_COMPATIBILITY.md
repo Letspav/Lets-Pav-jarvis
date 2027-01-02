@@ -54,7 +54,7 @@ The app integration must run model loading and inference off the UI thread, coll
 
 ## Model candidate
 
-Initial candidate remains Qwen3-0.6B Q4_K_M. The model must be downloaded only after the user explicitly approves the test, stored separately from the APK, and checked against the documented SHA-256 before loading. No model download has been initiated.
+The configured candidate is **Qwen3-0.6B Q4_0**, file `Qwen3-0.6B-Q4_0.gguf`, from the `ggml-org/Qwen3-0.6B-GGUF` repository. The download workflow records SHA-256 `da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4`. This replaces the earlier, inconsistent Q4_K_M note. The model must be downloaded only after the user explicitly approves the test, stored separately from the APK, and checked against this SHA-256 before loading. No model download has been initiated.
 
 ## Safety and release gates
 
