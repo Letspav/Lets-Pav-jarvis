@@ -12,7 +12,7 @@ internal object LocalCommandProcessor {
     fun capabilitiesReply(question: String): String? {
         val normalized = question.lowercase(Locale.ROOT).trim()
             .replace(Regex("[!?.,]+$"), "")
-            .replace(Regex("\s+"), " ")
+            .replace(Regex("\\s+"), " ")
 
         // Personal facts must never be guessed by a small language model. Answer
         // identity questions deterministically before inference can invent details.
