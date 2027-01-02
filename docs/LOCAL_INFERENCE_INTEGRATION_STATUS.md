@@ -42,20 +42,30 @@ Do not automatically download a model, bundle GGUF weights in the APK, or start 
 
 ## CI evidence
 
-Android build workflow run **#128** completed successfully on 2027-01-02:
+Android build workflow run **#133** completed successfully on 2027-01-02:
 
-- Run ID: `53221864309`
-- Commit: `4b39efe81780e15de360c2ec1872e59a4634dd5e`
+- Run ID: `53223652830`
+- Commit: `455455ac25f1abc4bcd21ba0a82e1646027e8c2e`
 - Unit tests passed.
 - Debug APK assembly passed.
 - The workflow verified that both `libjarvis-llama.so` and `libc++_shared.so` are packaged for `arm64-v8a`.
-- APK artifact: `lets-pav-jarvis-debug` (about 14 MB).
+- APK artifact: `lets-pav-jarvis-debug` (14,007,485 bytes; SHA-256: `af605d61be63285ccf417c67328d1269ff9fa9969ff89c349a0c2d3288e0dffb`).
+- Run: https://github.com/Letspav/Lets-Pav-jarvis/actions/runs/53223652830
 
-This proves the code compiles, tests pass and the native libraries are packaged. It does **not** prove that the GGUF model loads or generates useful text on a physical phone. The separate native compatibility probe must also be checked independently before claiming its API 26 validation is green.
+Native compatibility workflow run **#13** also completed successfully:
+
+- Run ID: `53223652853`
+- Same commit: `455455ac25f1abc4bcd21ba0a82e1646027e8c2e`
+- Built the static llama/ggml runtime and JARVIS JNI library for `arm64-v8a`, targeting Android API 26.
+- Verified JNI exports and native dependencies.
+- Artifact: `jarvis-llama-android-arm64-api26` (18,017,680 bytes; SHA-256: `0a33ddf75927adc3a6e0c89b967af69a58d0f87bcdf4e498dcefe43105f9d5f8`).
+- Run: https://github.com/Letspav/Lets-Pav-jarvis/actions/runs/53223652853
+
+These CI runs prove the app builds, unit tests pass, JNI libraries are packaged, and the native compatibility probe builds for the stated Android target. They do **not** prove that the GGUF model loads or generates useful text on a physical phone.
 
 ## Next steps
 
-1. Perform a controlled manual device test after the user chooses to install the test APK and import the model.
+1. Perform a controlled manual device test after the user explicitly chooses to install the test APK and import the model.
 2. Verify model load, short Russian prompts, multi-turn context, unload/reload and fallback after a failed generation.
 3. Record device model, Android version, available RAM, model load time, first-token latency, generation speed, peak memory and thermal behavior.
 4. Add safe cancellation and prevent concurrent load/unload/generate races across the Kotlin/native boundary.
