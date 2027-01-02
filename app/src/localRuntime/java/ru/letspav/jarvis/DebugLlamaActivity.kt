@@ -1,6 +1,6 @@
 package ru.letspav.jarvis
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -17,7 +17,7 @@ import java.util.concurrent.Executors
  * Debug-only device harness. It is compiled only into the isolated
  * localRuntime variant (applicationId suffix .localtest).
  */
-class DebugLlamaActivity : Activity() {
+class DebugLlamaActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private lateinit var status: TextView
     private lateinit var prompt: EditText
