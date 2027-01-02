@@ -117,12 +117,12 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     std::vector<llama_token> tokens(input.size() + 16);
     int32_t token_count = llama_tokenize(
             vocab, input.c_str(), static_cast<int32_t>(input.size()),
-            tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
+            tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     if (token_count < 0) {
         tokens.resize(static_cast<size_t>(-token_count));
         token_count = llama_tokenize(
                 vocab, input.c_str(), static_cast<int32_t>(input.size()),
-                tokens.data(), static_cast<int32_t>(tokens.size()), true, false);
+                tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     }
     if (token_count <= 0 || token_count >= ctx_limit - 1) return env->NewStringUTF("");
     tokens.resize(static_cast<size_t>(token_count));
