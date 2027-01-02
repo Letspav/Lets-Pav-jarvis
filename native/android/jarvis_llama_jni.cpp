@@ -278,7 +278,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
         generation_stage.store(timed_out ? 7 : 6, std::memory_order_relaxed);
         log_info(timed_out ? "Prompt evaluation timed out." : "Prompt evaluation failed.");
         last_error = timed_out
-                ? "Обработка входного текста превысила лимит 120 секунд. Обработано токенов: " +
+                ? "Обработка входного текста превысила лимит " + std::to_string(bounded_timeout_ms / 1000) + " секунд. Обработано токенов: " +
                         std::to_string(generation_tokens.load(std::memory_order_relaxed)) +
                         " из " + std::to_string(prompt_tokens.size()) +
                         ". Причина: медленная или зависшая CPU-обработка prompt в llama.cpp."
@@ -349,7 +349,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     timed_out = timed_out || std::chrono::steady_clock::now() >= deadline;
     if (timed_out) {
         generation_stage.store(7, std::memory_order_relaxed);
-        last_error = "Генерация превысила лимит времени 120 секунд. Нативный вызов остановлен по безопасной границе токена.";
+        last_error = "Генерация превысила лимит времени " + std::to_string(bounded_timeout_ms / 1000) + " секунд. Нативный вызов остановлен по безопасной границе токена.";
         return nullptr;
     }
     if (!success || output.empty()) {
