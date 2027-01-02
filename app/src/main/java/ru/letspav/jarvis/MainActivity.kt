@@ -604,8 +604,17 @@ private suspend fun handleQuestion(
         )
     }
     val conversation = ConversationContext.limit(previousTurns)
-    val answer = assistantEngine.respond(question, conversation, LocalAssistantMemory.load(context), ZhoraPersonality.instruction(context))
-    messages.add(ChatMessage(answer, false))
+    val assistantMessageIndex = messages.size
+    messages.add(ChatMessage("", false))
+    val answer = assistantEngine.respond(
+        question,
+        conversation,
+        LocalAssistantMemory.load(context),
+        ZhoraPersonality.instruction(context)
+    ) { partial ->
+        messages[assistantMessageIndex] = ChatMessage(partial, false)
+    }
+    messages[assistantMessageIndex] = ChatMessage(answer, false)
     onSpeak(answer)
 }
 

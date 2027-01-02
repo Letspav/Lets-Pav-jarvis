@@ -1,6 +1,8 @@
 package ru.letspav.jarvis
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -41,11 +43,34 @@ internal object LlamaNative {
         nativeLoadModel(absolutePath)
     }
 
-    suspend fun generate(prompt: String, maxTokens: Int = 160): String? =
-        withContext(Dispatchers.IO) {
-            if (!loadLibraryIfAvailable()) return@withContext null
+    suspend fun generate(
+        prompt: String,
+        maxTokens: Int = 160,
+        onPartial: (String) -> Unit = {}
+    ): String? = kotlinx.coroutines.coroutineScope {
+        if (!loadLibraryIfAvailable()) return@coroutineScope null
+        val generation = async(Dispatchers.IO) {
             runCatching { nativeGenerate(prompt, maxTokens) }.getOrNull()
         }
+        var lastText = ""
+        try {
+            while (generation.isActive) {
+                val current = withContext(Dispatchers.IO) {
+                    runCatching { nativeGeneratedText() }.getOrDefault("")
+                }
+                if (current.length > lastText.length && current.startsWith(lastText)) {
+                    lastText = current
+                    onPartial(current)
+                }
+                delay(120)
+            }
+            val result = generation.await()
+            if (!result.isNullOrEmpty() && result != lastText) onPartial(result)
+            result
+        } finally {
+            if (generation.isActive) generation.cancel()
+        }
+    }
 
     suspend fun contextSize(): Int? = withContext(Dispatchers.IO) {
         if (!loadLibraryIfAvailable()) return@withContext null
@@ -93,6 +118,8 @@ internal object LlamaNative {
     external fun nativeGenerationStage(): Int
 
     external fun nativeGeneratedTokens(): Int
+
+    external fun nativeGeneratedText(): String
 
     external fun nativeLastError(): String
 

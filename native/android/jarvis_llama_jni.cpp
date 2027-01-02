@@ -19,10 +19,30 @@ std::mutex runtime_mutex;
 // Read independently from the UI thread; never wait for runtime_mutex.
 std::atomic<int> generation_stage{0};
 std::atomic<int> generation_tokens{0};
+std::mutex partial_output_mutex;
+std::string partial_output;
 llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_initialized = false;
 std::string last_error = "Нет данных о последней генерации.";
+
+size_t complete_utf8_prefix(const std::string & text) {
+    if (text.empty()) return 0;
+    size_t lead_index = text.size() - 1;
+    unsigned char last = static_cast<unsigned char>(text[lead_index]);
+    if ((last & 0x80) == 0) return text.size();
+    while (lead_index > 0 &&
+            (static_cast<unsigned char>(text[lead_index]) & 0xC0) == 0x80) {
+        --lead_index;
+    }
+    const unsigned char lead = static_cast<unsigned char>(text[lead_index]);
+    size_t expected = 1;
+    if ((lead & 0xE0) == 0xC0) expected = 2;
+    else if ((lead & 0xF0) == 0xE0) expected = 3;
+    else if ((lead & 0xF8) == 0xF0) expected = 4;
+    else if ((lead & 0x80) != 0) return lead_index;
+    return text.size() - lead_index < expected ? lead_index : text.size();
+}
 
 void log_info(const char * message) {
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG, "%s", message);
@@ -138,6 +158,7 @@ extern "C"
 JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text, jint requested_tokens) {
     generation_tokens.store(0, std::memory_order_relaxed);
+    { std::lock_guard<std::mutex> output_lock(partial_output_mutex); partial_output.clear(); }
     generation_stage.store(1, std::memory_order_relaxed);
     if (prompt_text == nullptr) {
         generation_stage.store(6, std::memory_order_relaxed);
@@ -234,6 +255,10 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
             break;
         }
         output.append(piece, static_cast<size_t>(piece_size));
+        {
+            std::lock_guard<std::mutex> output_lock(partial_output_mutex);
+            partial_output.append(piece, static_cast<size_t>(piece_size));
+        }
         generation_tokens.fetch_add(1, std::memory_order_relaxed);
 
         llama_batch_ext_clear(batch);
@@ -265,6 +290,15 @@ extern "C"
 JNIEXPORT jint JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerationStage(JNIEnv *, jobject) {
     return static_cast<jint>(generation_stage.load(std::memory_order_relaxed));
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeGeneratedText(JNIEnv * env, jobject) {
+    std::lock_guard<std::mutex> lock(partial_output_mutex);
+    const size_t safe_size = complete_utf8_prefix(partial_output);
+    const std::string snapshot = partial_output.substr(0, safe_size);
+    return env->NewStringUTF(snapshot.c_str());
 }
 
 extern "C"

@@ -81,7 +81,8 @@ internal interface AssistantEngine {
         question: String,
         conversation: List<ConversationTurn>,
         memory: List<String> = emptyList(),
-        personalityInstruction: String = ""
+        personalityInstruction: String = "",
+        onPartial: (String) -> Unit = {}
     ): String
 }
 
@@ -97,7 +98,8 @@ internal class LocalAssistantEngine : AssistantEngine {
         question: String,
         conversation: List<ConversationTurn>,
         memory: List<String>,
-        personalityInstruction: String
+        personalityInstruction: String,
+        onPartial: (String) -> Unit
     ): String {
         if (modelLoaded) {
             val contextSize = LlamaNative.contextSize() ?: 2048
@@ -141,7 +143,7 @@ internal class LocalAssistantEngine : AssistantEngine {
                 status = "Локальная ИИ-модель загружена, но запрос слишком длинный."
                 return "Не удалось подготовить запрос: $detail"
             }
-            val generated = LlamaNative.generate(prompt, 192)?.trim()
+            val generated = LlamaNative.generate(prompt, 192, onPartial)?.trim()
             if (!generated.isNullOrBlank()) return generated
             val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
                 ?: "Нативный движок не передал подробности ошибки."
