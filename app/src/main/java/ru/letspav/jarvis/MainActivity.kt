@@ -186,7 +186,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 }
 
 @Composable
-private fun JarvisScreen(onSpeak: (String) -> Unit) {
+private fun JarvisScreen(onSpeak: suspend (String, (String) -> Unit) -> Unit) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
     val assistantEngine = remember { AssistantEngineFactory.create() }
