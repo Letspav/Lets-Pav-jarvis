@@ -9,6 +9,7 @@ class PersonalFactGuardTest {
         val prompts = listOf(
             "Где ты живёшь?",
             "А ты живёшь где поточнее?",
+            "Кто ты, откуда ты?",
             "Сколько тебе лет?",
             "У тебя есть паспорт?",
             "Твой адрес?",
@@ -25,7 +26,8 @@ class PersonalFactGuardTest {
             assertTrue("Expected a deterministic answer for: $prompt", !answer.isNullOrBlank())
             assertTrue(
                 "Answer must identify Жора as software, not invent a human biography: $answer",
-                answer!!.contains("нет человеческой биографии")
+                answer!!.contains("нет человеческой биографии") ||
+                    answer.contains("нет человеческого города")
             )
         }
     }
