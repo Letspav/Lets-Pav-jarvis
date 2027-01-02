@@ -9,6 +9,15 @@ import java.util.Locale
  * The clock is injectable so date/time routing can be tested deterministically.
  */
 internal object LocalCommandProcessor {
+    /** Extracts an explicit remember command, accepting space, colon or comma separators. */
+    internal fun rememberFactFromCommand(question: String): String? {
+        val trimmed = question.trim()
+        if (trimmed.length < 7 || !trimmed.regionMatches(0, "запомни", 0, 7, ignoreCase = true)) return null
+        if (trimmed.length > 7 && !trimmed[7].isWhitespace() && trimmed[7] != ':' && trimmed[7] != ',') return null
+        val fact = trimmed.substring(7).trimStart(' ', '\\t', ':', ',').trim().trimEnd('.', '!')
+        return fact.takeIf { it.isNotBlank() }
+    }
+
     fun capabilitiesReply(question: String, memory: List<String> = emptyList()): String? {
         val normalized = question.lowercase(Locale.ROOT).trim()
             .replace(Regex("[!?.,]+$"), "")
