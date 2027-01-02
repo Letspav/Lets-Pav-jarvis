@@ -568,11 +568,9 @@ private suspend fun handleQuestion(
         return
     }
 
-    val trimmed = question.trim()
-    val normalizedCommand = trimmed.lowercase(Locale.ROOT)
-
-    if ((normalizedCommand.startsWith("запомни ") || normalizedCommand.startsWith("запомни:"))) {
-        val fact = trimmed.removePrefix(trimmed.take(7)).trim().trimStart(':').trim().trimEnd('.', '!')
+    val factToRemember = LocalCommandProcessor.rememberFactFromCommand(question)
+    if (factToRemember != null) {
+        val fact = factToRemember
         val answer = if (fact.isNotBlank() && LocalAssistantMemory.remember(context, fact)) {
             "Запомнил и сохранил на этом телефоне: $fact"
         } else {
