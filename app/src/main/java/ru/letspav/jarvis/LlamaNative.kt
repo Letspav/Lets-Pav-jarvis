@@ -55,6 +55,7 @@ internal object LlamaNative {
             runCatching { nativeGenerate(prompt, maxTokens, GENERATION_TIMEOUT_MS) }.getOrNull()
         }
         var lastText = ""
+        var lastVisibleText = ""
         try {
             while (generation.isActive) {
                 val current = withContext(Dispatchers.IO) {
@@ -62,13 +63,23 @@ internal object LlamaNative {
                 }
                 if (current.length > lastText.length && current.startsWith(lastText)) {
                     lastText = current
-                    onPartial(current)
+                    val visible = ThinkingTextFilter.clean(current)
+                    if (visible.isNotBlank() && visible != lastVisibleText &&
+                        visible.startsWith(lastVisibleText)
+                    ) {
+                        lastVisibleText = visible
+                        onPartial(visible)
+                    }
                 }
                 delay(25)
             }
             val result = generation.await()
-            if (!result.isNullOrEmpty() && result != lastText) onPartial(result)
-            result
+            val finalText = result?.takeIf { it.isNotEmpty() } ?: lastText
+            val visibleResult = ThinkingTextFilter.clean(finalText)
+            if (visibleResult.isNotBlank() && visibleResult != lastVisibleText) {
+                onPartial(visibleResult)
+            }
+            visibleResult.takeIf { it.isNotBlank() }
         } finally {
             if (generation.isActive) generation.cancel()
         }
