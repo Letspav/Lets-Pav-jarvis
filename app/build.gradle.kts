@@ -15,7 +15,7 @@ android {
         getByName("debug") {
             // Isolated install target: never replaces the user's working app or earlier preview.
             applicationIdSuffix = ".preview14o"
-            versionNameSuffix = "-preview-n"
+            versionNameSuffix = "-preview-o"
         }
     }
 
