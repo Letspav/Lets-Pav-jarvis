@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -48,6 +49,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 internal data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -73,12 +78,13 @@ private val JarvisMuted = Color(0xFF91A8BC)
 class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var speechEngine: TextToSpeech? = null
     private var ttsReady = false
+    private var speechStartCallback: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         speechEngine = TextToSpeech(this, this)
-        setContent { JarvisScreen(onSpeak = { speak(it) }) }
+        setContent { JarvisScreen(onSpeak = { text, onChunkStarted -> speak(text, onChunkStarted) }) }
     }
 
     override fun onInit(status: Int) {
@@ -88,15 +94,108 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                 languageResult != TextToSpeech.LANG_NOT_SUPPORTED
         }
+        speechEngine?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                runOnUiThread {
+                    if (utteranceId == activeSpeechId) {
+                        speechStartCallback?.invoke()
+                        speechStartCallback = null
+                    }
+                }
+            }
+            override fun onDone(utteranceId: String?) {
+                runOnUiThread {
+                    // Some TTS engines may omit onStart; publish the chunk before completing it.
+                    if (utteranceId == activeSpeechId) {
+                        speechStartCallback?.invoke()
+                        speechStartCallback = null
+                    }
+                    finishSpeech(utteranceId, null)
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                runOnUiThread {
+                    finishSpeech(utteranceId, IllegalStateException("Ошибка озвучивания"))
+                }
+            }
+            override fun onError(utteranceId: String?, errorCode: Int) {
+                runOnUiThread {
+                    finishSpeech(utteranceId, IllegalStateException("Ошибка озвучивания: $errorCode"))
+                }
+            }
+        })
     }
 
-    private fun speak(text: String) {
-        if (ttsReady) {
-            speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+    private var activeSpeechId: String? = null
+    private var activeSpeechContinuation: kotlinx.coroutines.CancellableContinuation<Unit>? = null
+
+    private fun finishSpeech(id: String?, error: Throwable?) {
+        if (id == null || id != activeSpeechId) return
+        val continuation = activeSpeechContinuation
+        activeSpeechId = null
+        activeSpeechContinuation = null
+        speechStartCallback = null
+        if (continuation?.isActive == true) {
+            if (error == null) continuation.resume(Unit)
+            else continuation.resumeWithException(error)
         }
     }
 
+    private suspend fun speak(text: String, onChunkStarted: (String) -> Unit) {
+        if (!ttsReady || text.isBlank()) return
+        for (chunk in splitSpeech(text)) {
+            val id = "jarvis_${UUID.randomUUID()}"
+            suspendCancellableCoroutine<Unit> { continuation ->
+                activeSpeechId = id
+                activeSpeechContinuation = continuation
+                speechStartCallback = { onChunkStarted(chunk) }
+                continuation.invokeOnCancellation {
+                    if (activeSpeechId == id) {
+                        speechEngine?.stop()
+                        activeSpeechId = null
+                        activeSpeechContinuation = null
+                        speechStartCallback = null
+                    }
+                }
+                val result = speechEngine?.speak(chunk, TextToSpeech.QUEUE_FLUSH, null, id)
+                    ?: TextToSpeech.ERROR
+                if (result == TextToSpeech.ERROR) {
+                    finishSpeech(id, IllegalStateException("Не удалось запустить озвучивание"))
+                }
+            }
+        }
+    }
+
+    private fun splitSpeech(text: String): List<String> {
+        val sentences = text.trim().split(Regex("(?<=[.!?…])\\s+")).filter { it.isNotBlank() }
+        val chunks = mutableListOf<String>()
+        var current = StringBuilder()
+        for (sentence in sentences) {
+            if (current.isNotEmpty() && current.length + sentence.length + 1 > 180) {
+                chunks.add(current.toString())
+                current = StringBuilder()
+            }
+            if (sentence.length > 180) {
+                for (word in sentence.split(Regex("\\s+"))) {
+                    if (current.isNotEmpty() && current.length + word.length + 1 > 180) {
+                        chunks.add(current.toString())
+                        current = StringBuilder()
+                    }
+                    if (current.isNotEmpty()) current.append(' ')
+                    current.append(word)
+                }
+            } else {
+                if (current.isNotEmpty()) current.append(' ')
+                current.append(sentence)
+            }
+        }
+        if (current.isNotEmpty()) chunks.add(current.toString())
+        return chunks
+    }
+
     override fun onDestroy() {
+        finishSpeech(activeSpeechId, kotlinx.coroutines.CancellationException("Activity destroyed"))
         speechEngine?.stop()
         speechEngine?.shutdown()
         speechEngine = null
@@ -105,7 +204,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 }
 
 @Composable
-private fun JarvisScreen(onSpeak: (String) -> Unit) {
+private fun JarvisScreen(onSpeak: suspend (String, (String) -> Unit) -> Unit) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
     val assistantEngine = remember { AssistantEngineFactory.create() }
@@ -396,14 +495,19 @@ private suspend fun handleQuestion(
     question: String,
     messages: MutableList<ChatMessage>,
     assistantEngine: AssistantEngine,
-    onSpeak: (String) -> Unit
+    onSpeak: suspend (String, (String) -> Unit) -> Unit
 ) {
     val normalized = question.lowercase(Locale.ROOT).trim()
     if (normalized in setOf("очистить историю", "очисти историю", "сбросить чат", "очисти чат")) {
         messages.clear()
         val answer = "История диалога очищена. Начинаем с чистого листа."
-        messages.add(ChatMessage(answer, false))
-        onSpeak(answer)
+        messages.add(ChatMessage("", false))
+        var spoken = ""
+        onSpeak(answer) { chunk ->
+            spoken = if (spoken.isEmpty()) chunk else "$spoken $chunk"
+            messages[messages.lastIndex] = ChatMessage(spoken, false)
+        }
+        if (spoken.isEmpty()) messages[messages.lastIndex] = ChatMessage(answer, false)
         return
     }
 
@@ -416,8 +520,13 @@ private suspend fun handleQuestion(
     }
     val conversation = ConversationContext.limit(previousTurns)
     val answer = assistantEngine.respond(question, conversation)
-    messages.add(ChatMessage(answer, false))
-    onSpeak(answer)
+    messages.add(ChatMessage("", false))
+    var spoken = ""
+    onSpeak(answer) { chunk ->
+        spoken = if (spoken.isEmpty()) chunk else "$spoken $chunk"
+        messages[messages.lastIndex] = ChatMessage(spoken, false)
+    }
+    if (spoken.isEmpty()) messages[messages.lastIndex] = ChatMessage(answer, false)
 }
 
 private object LocalChatHistory {
