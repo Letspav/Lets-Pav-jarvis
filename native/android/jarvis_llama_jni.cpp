@@ -128,6 +128,9 @@ bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens
         if (success && llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             success = false;
         }
+        if (success) {
+            generation_tokens.store(static_cast<int>(end), std::memory_order_relaxed);
+        }
     }
 
     llama_batch_ext_free(batch);
@@ -255,7 +258,10 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
         generation_stage.store(timed_out ? 7 : 6, std::memory_order_relaxed);
         log_info(timed_out ? "Prompt evaluation timed out." : "Prompt evaluation failed.");
         last_error = timed_out
-                ? "Генерация превысила лимит времени 120 секунд при обработке входного текста."
+                ? "Обработка входного текста превысила лимит 120 секунд. Обработано токенов: " +
+                        std::to_string(generation_tokens.load(std::memory_order_relaxed)) +
+                        " из " + std::to_string(prompt_tokens.size()) +
+                        ". Причина: медленная или зависшая CPU-обработка prompt в llama.cpp."
                 : "llama.cpp не смог обработать входной запрос (prompt evaluation).";
         return nullptr;
     }
