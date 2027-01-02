@@ -186,13 +186,15 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
     context_params.n_batch = BATCH_LIMIT;
     context_params.n_ubatch = BATCH_LIMIT;
     const unsigned int reported_threads = std::thread::hardware_concurrency();
+    // Allow a few more workers on modern mobile SoCs while avoiding the
+    // oversubscription and thermal cost of blindly using every logical CPU.
     const int inference_threads = reported_threads == 0 ? 4 :
-            std::clamp(static_cast<int>(reported_threads), 2, 4);
+            std::clamp(static_cast<int>(reported_threads), 2, 6);
     context_params.n_threads = inference_threads;
     context_params.n_threads_batch = inference_threads;
     __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
-            "CPU inference configured with %d threads and batch size %u",
-            inference_threads, BATCH_LIMIT);
+            "CPU inference configured with %d threads (hardware concurrency: %u) and batch size %u",
+            inference_threads, reported_threads, BATCH_LIMIT);
 
     context = llama_init_from_model(model, context_params);
     if (context == nullptr) {
