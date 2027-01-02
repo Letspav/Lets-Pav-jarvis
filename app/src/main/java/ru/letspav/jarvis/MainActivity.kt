@@ -111,6 +111,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     val context = LocalContext.current.applicationContext
     val assistantEngine = remember { AssistantEngineFactory.create() }
     var modelStatus by remember { mutableStateOf(assistantEngine.status()) }
+    var personalityLabel by remember { mutableStateOf(ZhoraPersonality.currentTitle(context)) }
     var isImportingModel by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isResponding by remember { mutableStateOf(false) }
@@ -229,6 +230,18 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Header()
+
+                Button(
+                    onClick = { personalityLabel = ZhoraPersonality.cycle(context) },
+                    modifier = Modifier.fillMaxWidth().height(40.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF153047),
+                        contentColor = JarvisCyan
+                    )
+                ) {
+                    Text("Характер Жоры: $personalityLabel", fontWeight = FontWeight.SemiBold)
+                }
 
                 Surface(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -512,7 +525,7 @@ private suspend fun handleQuestion(
         )
     }
     val conversation = ConversationContext.limit(previousTurns)
-    val answer = assistantEngine.respond(question, conversation, LocalAssistantMemory.load(context))
+    val answer = assistantEngine.respond(question, conversation, LocalAssistantMemory.load(context), ZhoraPersonality.instruction(context))
     messages.add(ChatMessage(answer, false))
     onSpeak(answer)
 }
