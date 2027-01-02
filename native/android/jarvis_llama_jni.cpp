@@ -272,7 +272,13 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
         llama_memory_clear(llama_get_memory(context), true);
         return env->NewStringUTF("");
     }
-    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+    llama_sampler * greedy = llama_sampler_init_greedy();
+    if (greedy == nullptr) {
+        llama_sampler_free(sampler);
+        llama_memory_clear(llama_get_memory(context), true);
+        return env->NewStringUTF("");
+    }
+    llama_sampler_chain_add(sampler, greedy);
 
     std::string output;
     const int32_t generation_limit = std::min(static_cast<int32_t>(max_tokens), 256);
