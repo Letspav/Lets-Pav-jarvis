@@ -605,7 +605,7 @@ private suspend fun handleQuestion(
     }
     val conversation = ConversationContext.limit(previousTurns)
     val assistantMessageIndex = messages.size
-    messages.add(ChatMessage("", false))
+    messages.add(ChatMessage("Жора готовит ответ…", false))
     val answer = assistantEngine.respond(
         question,
         conversation,
