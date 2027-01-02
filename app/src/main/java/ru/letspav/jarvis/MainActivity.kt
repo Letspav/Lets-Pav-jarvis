@@ -104,7 +104,14 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
             override fun onDone(utteranceId: String?) {
-                runOnUiThread { finishSpeech(utteranceId, null) }
+                runOnUiThread {
+                    // Some TTS engines may omit onStart; publish the chunk before completing it.
+                    if (utteranceId == activeSpeechId) {
+                        speechStartCallback?.invoke()
+                        speechStartCallback = null
+                    }
+                    finishSpeech(utteranceId, null)
+                }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
