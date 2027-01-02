@@ -26,8 +26,14 @@ internal object LocalCommandProcessor {
                     "какой у тебя возраст", "у тебя есть паспорт", "у тебя паспорт есть",
                     "ты человек", "у тебя есть семья"
                 )
-        if (asksAboutAssistantResidence || asksAboutAssistantAgeOrPassport) {
-            return "Я Жора, локальный программный помощник на этом телефоне. У меня нет человеческого возраста, паспорта, семьи или физического места жительства. Я не буду придумывать такие сведения."
+        val asksAboutAssistantBiography =
+            Regex(
+                """\\b(как\\s+тебя\\s+зовут|твоя\\s+фамилия|как(ая|ой)\\s+у\\s+тебя\\s+фамилия|у\\s+тебя\\s+есть\\s+фамилия|где\\s+ты\\s+родился|в\\s+каком\\s+городе\\s+ты\\s+родился|когда\\s+ты\\s+родился|в\\s+каком\\s+году\\s+ты\\s+родился|твоя\\s+дата\\s+рождения|год\\s+твоего\\s+рождения)\\b"""
+            ).containsMatchIn(normalized) ||
+                Regex("""\\b(ты\\s+родился\\s+в\\s+\\d{4}|тебе\\s+\\d+\\s+лет)\\b""")
+                    .containsMatchIn(normalized)
+        if (asksAboutAssistantResidence || asksAboutAssistantAgeOrPassport || asksAboutAssistantBiography) {
+            return "Я программа, у меня нет человеческой биографии. Так что вопрос забавный, но немного глупый. Давай лучше о чём-нибудь полезном."
         }
 
         val asksAboutUserPersonalFacts =
