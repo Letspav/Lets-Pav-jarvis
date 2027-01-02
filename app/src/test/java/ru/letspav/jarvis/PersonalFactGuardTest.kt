@@ -8,6 +8,7 @@ class PersonalFactGuardTest {
     fun assistantPersonalFactsAreAnsweredDeterministically() {
         val prompts = listOf(
             "Где ты живёшь?",
+            "А ты живёшь где поточнее?",
             "Сколько тебе лет?",
             "У тебя есть паспорт?",
             "Твой адрес?"
