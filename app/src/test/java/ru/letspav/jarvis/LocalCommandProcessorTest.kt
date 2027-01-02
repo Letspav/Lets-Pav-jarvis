@@ -25,6 +25,23 @@ class LocalCommandProcessorTest {
     }
 
     @Test
+    fun resolvesFollowUpArithmeticUsingPreviousAssistantResult() {
+        val conversation = listOf(
+            ConversationTurn(ConversationRole.USER, "128 плюс 128"),
+            ConversationTurn(ConversationRole.ASSISTANT, "Получилось: 256.")
+        )
+        assertEquals(
+            "Получилось: 128.",
+            LocalCommandProcessor.calculateFollowUp("а теперь раздели на два", conversation)
+        )
+        assertEquals(
+            "Получилось: 258.",
+            LocalCommandProcessor.calculateFollowUp("прибавь два", conversation)
+        )
+        assertNull(LocalCommandProcessor.calculateFollowUp("раздели на два", emptyList()))
+    }
+
+    @Test
     fun malformedCalculatorRequestsNeverBecomeAiPrompts() {
         assertTrue(LocalCommandProcessor.isCalculationRequest("посчитай 12 плюс"))
         assertTrue(LocalCommandProcessor.isCalculationRequest("сколько будет 12 умножить на"))
