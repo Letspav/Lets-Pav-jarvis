@@ -1,6 +1,7 @@
 package ru.letspav.jarvis
 
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -101,6 +102,10 @@ internal class LocalAssistantEngine : AssistantEngine {
         personalityInstruction: String,
         onPartial: (String) -> Unit
     ): String {
+        // Handle arithmetic locally before invoking the language model. Exact calculations
+        // should be immediate and must not spend CPU time on token generation.
+        LocalCommandProcessor.calculate(question.lowercase(Locale.ROOT).trim())?.let { return it }
+
         if (modelLoaded) {
             val contextSize = LlamaNative.contextSize() ?: 2048
             val promptBudget = contextSize - 192 - 32
@@ -113,7 +118,7 @@ internal class LocalAssistantEngine : AssistantEngine {
                 buildString {
                 append("<|im_start|>system\n")
                 append("Ты Жора, локальный русскоязычный помощник LET'S PAV. Отвечай прямо и кратко, ")
-                append("учитывай контекст, не выдумывай факты и действия. Если не знаешь, скажи честно.\n")
+                append("учитывай контекст, не выдумывай факты и действия. Если не знаешь, скажи честно. Обычно отвечай в 1–3 коротких предложениях, без повторов.\n")
                 if (personalityInstruction.isNotBlank()) append(personalityInstruction).append("\n")
                 if (selectedMemory.isNotEmpty()) {
                     append("Долговременная память пользователя (локальные заметки, сохранённые по его просьбе):\n")
@@ -137,7 +142,7 @@ internal class LocalAssistantEngine : AssistantEngine {
                 status = "Локальная ИИ-модель загружена, но запрос слишком длинный."
                 return "Не удалось подготовить запрос: $detail"
             }
-            val generated = LlamaNative.generate(prompt, 128, onPartial)?.trim()
+            val generated = LlamaNative.generate(prompt, 80, onPartial)?.trim()
             if (!generated.isNullOrBlank()) return generated
             val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
                 ?: "Нативный движок не передал подробности ошибки."
