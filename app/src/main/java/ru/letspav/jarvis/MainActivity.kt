@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         speechEngine = TextToSpeech(this, this)
-        setContent { JarvisScreen(onSpeak = { speak(it) }, onSpeakQueued = { speak(it, TextToSpeech.QUEUE_ADD) }) }
+        setContent { JarvisScreen(onSpeak = { speak(it) }) }
     }
 
     override fun onInit(status: Int) {
@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 }
 
 @Composable
-private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> Unit) {
+private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
     val assistantEngine = remember { AssistantEngineFactory.create() }
@@ -241,7 +241,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> U
                     scope.launch {
                         isResponding = true
                         try {
-                            handleQuestion(context, recognized, messages, assistantEngine, onSpeak, onSpeakQueued)
+                            handleQuestion(context, recognized, messages, assistantEngine, onSpeak)
                             modelStatus = assistantEngine.status()
                         } catch (_: Exception) {
                             messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
@@ -430,7 +430,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> U
                                 scope.launch {
                                     isResponding = true
                                     try {
-                                        handleQuestion(context, question, messages, assistantEngine, onSpeak, onSpeakQueued)
+                                        handleQuestion(context, question, messages, assistantEngine, onSpeak)
                                         modelStatus = assistantEngine.status()
                                     } catch (_: Exception) {
                                         messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
@@ -548,8 +548,7 @@ private suspend fun handleQuestion(
     question: String,
     messages: MutableList<ChatMessage>,
     assistantEngine: AssistantEngine,
-    onSpeak: (String) -> Unit,
-    onSpeakQueued: (String) -> Unit
+    onSpeak: (String) -> Unit
 ) {
     val normalized = question.lowercase(Locale.ROOT).trim()
     if (normalized in setOf("очистить историю", "очисти историю", "сбросить чат", "очисти чат")) {
@@ -618,10 +617,7 @@ private suspend fun handleQuestion(
     val conversation = ConversationContext.limit(previousTurns)
     val assistantMessageIndex = messages.size
     messages.add(ChatMessage("Жора готовит ответ…", false))
-    var speechStarted = false
-    var spokenCharacters = 0
     var latestStreamedText = ""
-    val spokenChunks = mutableListOf<String>()
     val rawAnswer = assistantEngine.respond(
         question,
         conversation,
@@ -629,63 +625,17 @@ private suspend fun handleQuestion(
         ZhoraPersonality.instruction(context)
     ) { rawPartial ->
         val partial = ThinkingTextFilter.clean(rawPartial)
-        // Only consume cumulative snapshots. Rewritten snapshots invalidate character offsets.
+        // Stream text to the chat UI, but do not fragment speech into many TTS requests.
+        // Android TTS can drop queued utterances on slower devices; one final utterance
+        // guarantees that the complete answer is handed to the speech engine exactly once.
         if (partial.startsWith(latestStreamedText)) {
             latestStreamedText = partial
             messages[assistantMessageIndex] = ChatMessage(partial, false)
-            val available = partial.length - spokenCharacters
-            // Avoid tiny TTS calls: they sound robotic because Android restarts prosody for each chunk.
-            // Prefer a complete sentence; otherwise speak a natural phrase of roughly 20–45 characters.
-            val sentenceBoundary = partial.indexOfAny(
-                charArrayOf('.', '!', '?', '\n'),
-                startIndex = spokenCharacters
-            )
-            val sentenceReady = sentenceBoundary >= spokenCharacters &&
-                sentenceBoundary - spokenCharacters <= 80
-            val phraseWindowEnd = minOf(partial.length, spokenCharacters + 80)
-            val phraseBoundary = partial.substring(spokenCharacters, phraseWindowEnd)
-                .indexOfLast { it.isWhitespace() }
-                .let { if (it >= 0) spokenCharacters + it else -1 }
-            val minimumPhraseLength = if (speechStarted) 26 else 18
-            val phraseReady = available >= minimumPhraseLength &&
-                phraseBoundary >= spokenCharacters + minimumPhraseLength - 4
-            val chunkEnd = when {
-                sentenceReady -> sentenceBoundary + 1
-                phraseReady -> phraseBoundary + 1
-                else -> spokenCharacters
-            }
-            if (chunkEnd > spokenCharacters) {
-                val chunk = partial.substring(spokenCharacters, chunkEnd).trim()
-                if (chunk.isNotBlank()) {
-                    if (speechStarted) onSpeakQueued(chunk) else onSpeak(chunk)
-                    spokenChunks.add(chunk)
-                    speechStarted = true
-                }
-                spokenCharacters = chunkEnd
-            }
         }
     }
     val answer = ThinkingTextFilter.clean(rawAnswer)
     messages[assistantMessageIndex] = ChatMessage(answer, false)
-    val canAppendFinal = answer.startsWith(latestStreamedText)
-    // If the model revises its final snapshot, never replay the whole answer.
-    // Resume after the last chunk already handed to Android TTS when it can be
-    // located in the final text; otherwise prefer silence over duplicate speech.
-    val finalSpeechOffset = when {
-        canAppendFinal -> spokenCharacters
-        spokenChunks.isEmpty() -> 0
-        else -> {
-            val lastChunk = spokenChunks.last().trim()
-            val lastChunkEnd = answer.lastIndexOf(lastChunk).let {
-                if (it >= 0) it + lastChunk.length else -1
-            }
-            if (lastChunkEnd >= 0) lastChunkEnd else answer.length
-        }
-    }
-    val remainingSpeech = answer.drop(finalSpeechOffset).trim()
-    if (remainingSpeech.isNotBlank()) {
-        if (speechStarted) onSpeakQueued(remainingSpeech) else onSpeak(remainingSpeech)
-    }
+    if (answer.isNotBlank()) onSpeak(answer)
 }
 
 private object LocalChatHistory {
