@@ -57,6 +57,19 @@ internal object LlamaNative {
         runCatching { nativeTokenCount(prompt).takeIf { it >= 0 } }.getOrNull()
     }
 
+    suspend fun generationStageMessage(): String = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext "Нативный движок недоступен"
+        when (runCatching { nativeGenerationStage() }.getOrDefault(0)) {
+            1 -> "Подготовка запроса…"
+            2 -> "Токенизация запроса…"
+            3 -> "Обработка входного текста моделью…"
+            4 -> "Генерация ответа…"
+            5 -> "Генерация завершена, готовлю ответ…"
+            6 -> "Ошибка на этапе генерации"
+            else -> "Ожидание локальной модели…"
+        }
+    }
+
     suspend fun generationError(): String? = withContext(Dispatchers.IO) {
         if (!loadLibraryIfAvailable()) return@withContext availabilityMessage()
         runCatching { nativeLastError() }.getOrNull()
@@ -73,7 +86,7 @@ internal object LlamaNative {
 
     external fun nativeGenerate(prompt: String, maxTokens: Int): String?
 
-    external fun nativeLastError(): String
+    external fun nativeGenerationStage(): Int\n\n    external fun nativeLastError(): String
 
     external fun nativeContextSize(): Int
 

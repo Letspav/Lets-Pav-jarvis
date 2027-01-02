@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
@@ -120,6 +121,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var isWritingHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isResponding by remember { mutableStateOf(false) }
+    var generationStatus by remember { mutableStateOf("") }
     val messages = remember {
         mutableStateListOf<ChatMessage>().apply {
             addAll(LocalChatHistory.load(context))
@@ -134,6 +136,16 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
         }
     }
     val listState = rememberLazyListState()
+    LaunchedEffect(isResponding) {
+        if (isResponding) {
+            while (true) {
+                generationStatus = LlamaNative.generationStageMessage()
+                delay(350)
+            }
+        } else {
+            generationStatus = ""
+        }
+    }
     var exportStatus by remember { mutableStateOf("") }
 
     val modelPicker = rememberLauncherForActivityResult(
@@ -327,6 +339,9 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     )
                 }
                 Text(modelStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
+                if (isResponding && generationStatus.isNotBlank()) {
+                    Text(generationStatus, color = JarvisCyan, style = MaterialTheme.typography.labelSmall)
+                }
                 if (modelStatus.contains("локальная ИИ-модель загружена", ignoreCase = true)) {
                     Text(
                         "Модель уже сохранена в памяти приложения и активна. Кнопка выше нужна только для замены модели.",
