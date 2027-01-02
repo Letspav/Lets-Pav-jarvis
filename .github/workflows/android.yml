@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit", "perf/preview14h-inference-speed", "fix/preview14i-complete-speech", "fix/preview14j-adaptive-long-answers" ]
+    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit", "perf/preview14h-inference-speed", "fix/preview14i-complete-speech", "fix/preview14j-adaptive-long-answers", "release/0.4.15-unified-app" ]
   pull_request:
     branches: [ "main", "feature/llama-inference-prototype" ]
   workflow_dispatch:
@@ -53,9 +53,9 @@ jobs:
           test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "1642219b9d39a152f273ed18627efc509affa075"
       - name: Run unit tests
         run: gradle testDebugUnitTest
-      - name: Build debug APK (includes arm64 JNI library)
+      - name: Build debug APK (single app identity)
         run: gradle assembleDebug
-      - name: Verify JNI libraries and C++ runtime are packaged
+      - name: Verify JNI libraries, signature and app identity
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libjarvis-llama.so'
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libc++_shared.so'
@@ -64,17 +64,17 @@ jobs:
           test -x "$BUILD_TOOLS/apksigner"
           test -x "$BUILD_TOOLS/aapt"
           "$BUILD_TOOLS/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
-          "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -m1 '^package:'
+          "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -m1 '^package: name=ru.letspav.jarvis'
       - name: Save persistent debug signing key
         uses: actions/cache/save@v4
         with:
           path: ~/.android/debug.keystore
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
-      - name: Prepare clearly named test APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14J.apk
+      - name: Prepare unified APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_0_4_15.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LETS_PAV_JARVIS_PREVIEW14J
-          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14J.apk
+          name: LETS_PAV_JARVIS_0_4_15
+          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_0_4_15.apk
           if-no-files-found: error
