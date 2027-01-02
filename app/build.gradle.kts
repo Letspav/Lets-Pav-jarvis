@@ -18,6 +18,10 @@ android {
 
     flavorDimensions += "runtime"
     productFlavors {
+        create("production") {
+            dimension = "runtime"
+            buildConfigField("boolean", "LOCAL_RUNTIME_TEST", "false")
+        }
         create("localRuntime") {
             dimension = "runtime"
             applicationIdSuffix = ".localtest"
