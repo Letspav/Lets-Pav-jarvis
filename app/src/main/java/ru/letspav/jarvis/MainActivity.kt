@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 if (offlineRussianVoice != null) {
                     speechEngine?.voice = offlineRussianVoice
                 }
-                speechEngine?.setSpeechRate(1.12f)
+                speechEngine?.setSpeechRate(1.18f)
                 speechEngine?.setPitch(1.0f)
             }
         }
@@ -632,14 +632,25 @@ private suspend fun handleQuestion(
         if (partial.startsWith(latestStreamedText)) {
             latestStreamedText = partial
             messages[assistantMessageIndex] = ChatMessage(partial, false)
-            val sentenceBoundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
-            val phraseBoundary = partial.indexOfLast { it.isWhitespace() }
             val available = partial.length - spokenCharacters
-            val firstChunkReady = !speechStarted && available >= 5 && phraseBoundary >= spokenCharacters + 3
-            val nextChunkReady = speechStarted && available >= 10 && phraseBoundary >= spokenCharacters + 5
+            // Avoid tiny TTS calls: they sound robotic because Android restarts prosody for each chunk.
+            // Prefer a complete sentence; otherwise speak a natural phrase of roughly 20–45 characters.
+            val sentenceBoundary = partial.indexOfAny(
+                charArrayOf('.', '!', '?', '\n'),
+                startIndex = spokenCharacters
+            )
+            val sentenceReady = sentenceBoundary >= spokenCharacters &&
+                sentenceBoundary - spokenCharacters <= 80
+            val phraseWindowEnd = minOf(partial.length, spokenCharacters + 80)
+            val phraseBoundary = partial.substring(spokenCharacters, phraseWindowEnd)
+                .indexOfLast { it.isWhitespace() }
+                .let { if (it >= 0) spokenCharacters + it else -1 }
+            val minimumPhraseLength = if (speechStarted) 26 else 18
+            val phraseReady = available >= minimumPhraseLength &&
+                phraseBoundary >= spokenCharacters + minimumPhraseLength - 4
             val chunkEnd = when {
-                sentenceBoundary >= spokenCharacters -> sentenceBoundary + 1
-                firstChunkReady || nextChunkReady -> phraseBoundary + 1
+                sentenceReady -> sentenceBoundary + 1
+                phraseReady -> phraseBoundary + 1
                 else -> spokenCharacters
             }
             if (chunkEnd > spokenCharacters) {
