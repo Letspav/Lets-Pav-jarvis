@@ -1,5 +1,6 @@
 package ru.letspav.jarvis
 
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -106,12 +107,46 @@ internal class LocalAssistantEngine : AssistantEngine {
 
     suspend fun loadModel(absolutePath: String): Boolean {
         status = "Жора загружает локальную модель…"
-        modelLoaded = false
-        val result = LlamaNative.loadModel(absolutePath) == 0
-        modelLoaded = result
-        status = if (result) "Жора на связи. Локальная ИИ-модель загружена." else
-            "Не удалось загрузить модель. Жора пока работает в режиме офлайн-команд."
-        return result
+        val candidate = File(absolutePath)
+        val previousModel = LocalModelStore.stableModelFor(candidate)
+        val loaded = LlamaNative.loadModel(absolutePath) == 0
+
+        if (!loaded) {
+            LocalModelStore.discardStagedModel(candidate)
+            val restored = previousModel?.takeIf { it.isFile }?.let {
+                LlamaNative.loadModel(it.absolutePath) == 0
+            } ?: false
+            modelLoaded = restored
+            status = when {
+                restored -> "Новая модель не загрузилась. Предыдущая модель восстановлена."
+                previousModel != null -> "Не удалось загрузить модель и восстановить предыдущую. Доступны офлайн-команды."
+                else -> "Не удалось загрузить модель. Жора пока работает в режиме офлайн-команд."
+            }
+            return false
+        }
+
+        if (previousModel != null) {
+            try {
+                LocalModelStore.commitStagedModel(candidate)
+            } catch (error: Exception) {
+                LocalModelStore.discardStagedModel(candidate)
+                val restored = previousModel.takeIf { it.isFile }?.let {
+                    LlamaNative.loadModel(it.absolutePath) == 0
+                } ?: false
+                if (!restored) LlamaNative.unloadModel()
+                modelLoaded = restored
+                status = if (restored) {
+                    "Не удалось сохранить новую модель. Предыдущая модель восстановлена."
+                } else {
+                    "Не удалось сохранить новую модель. Жора работает в режиме офлайн-команд."
+                }
+                return false
+            }
+        }
+
+        modelLoaded = true
+        status = "Жора на связи. Локальная ИИ-модель загружена."
+        return true
     }
 
     fun status(): String = status
