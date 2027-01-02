@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -77,12 +78,14 @@ bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt, std:
     return true;
 }
 
-bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens) {
+bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens,
+        const std::chrono::steady_clock::time_point & deadline) {
     llama_batch_ext * batch = llama_batch_ext_init(ctx);
     if (batch == nullptr) return false;
 
     bool success = true;
     for (size_t offset = 0; offset < tokens.size() && success; offset += BATCH_LIMIT) {
+        if (std::chrono::steady_clock::now() >= deadline) { success = false; break; }
         llama_batch_ext_clear(batch);
         const size_t end = std::min(tokens.size(), offset + BATCH_LIMIT);
         for (size_t i = offset; i < end; ++i) {
@@ -156,7 +159,8 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text, jint requested_tokens) {
+Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text,
+        jint requested_tokens, jint timeout_ms) {
     generation_tokens.store(0, std::memory_order_relaxed);
     { std::lock_guard<std::mutex> output_lock(partial_output_mutex); partial_output.clear(); }
     generation_stage.store(1, std::memory_order_relaxed);
@@ -177,6 +181,9 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     env->ReleaseStringUTFChars(prompt_text, chars);
 
     std::lock_guard<std::mutex> lock(runtime_mutex);
+    const int32_t bounded_timeout_ms = std::clamp(timeout_ms, 1000, 300000);
+    const auto deadline = std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(bounded_timeout_ms);
     if (model == nullptr || context == nullptr) {
         generation_stage.store(6, std::memory_order_relaxed);
         last_error = "Нативная модель или контекст не загружены.";
@@ -214,10 +221,13 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     llama_memory_clear(llama_get_memory(context), true);
     generation_stage.store(3, std::memory_order_relaxed);
-    if (!process_prompt(context, prompt_tokens)) {
-        generation_stage.store(6, std::memory_order_relaxed);
-        log_info("Prompt evaluation failed.");
-        last_error = "llama.cpp не смог обработать входной запрос (prompt evaluation).";
+    if (!process_prompt(context, prompt_tokens, deadline)) {
+        const bool timed_out = std::chrono::steady_clock::now() >= deadline;
+        generation_stage.store(timed_out ? 7 : 6, std::memory_order_relaxed);
+        log_info(timed_out ? "Prompt evaluation timed out." : "Prompt evaluation failed.");
+        last_error = timed_out
+                ? "Генерация превысила лимит времени 120 секунд при обработке входного текста."
+                : "llama.cpp не смог обработать входной запрос (prompt evaluation).";
         return nullptr;
     }
 
@@ -244,7 +254,9 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     std::string output;
     bool success = true;
     generation_stage.store(4, std::memory_order_relaxed);
+    bool timed_out = false;
     for (int32_t generated = 0; generated < generation_limit; ++generated) {
+        if (std::chrono::steady_clock::now() >= deadline) { timed_out = true; break; }
         const llama_token token = llama_sampler_sample(sampler, context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 
@@ -276,6 +288,11 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     llama_batch_ext_free(batch);
     llama_sampler_free(sampler);
+    if (timed_out) {
+        generation_stage.store(7, std::memory_order_relaxed);
+        last_error = "Генерация превысила лимит времени 120 секунд. Нативный вызов остановлен по безопасной границе токена.";
+        return nullptr;
+    }
     if (!success || output.empty()) {
         generation_stage.store(6, std::memory_order_relaxed);
         last_error = !success ? "Ошибка декодирования токена во время генерации." :
