@@ -121,14 +121,14 @@ internal class LocalAssistantEngine : AssistantEngine {
             ) { selectedMemory, selectedTurns ->
                 buildString {
                 append("<|im_start|>system\n")
-                append("Ты Жора, офлайн-помощник. Отвечай ТОЛЬКО НА РУССКОМ ЯЗЫКЕ. Даже если вопрос содержит английские слова, отвечай по-русски. Не переключайся на английский. Пиши кратко, обычно одно-два предложения. Не повторяй вопрос.\n")
+                append("Ты Жора. Отвечай только по-русски, кратко: обычно 1–2 предложения. Не повторяй вопрос.\n")
                 if (personalityInstruction.isNotBlank()) append(personalityInstruction).append("\n")
                 if (selectedMemory.isNotEmpty()) {
-                    append("Долговременная память пользователя (локальные заметки, сохранённые по его просьбе):\n")
+                    append("Память пользователя:\n")
                     selectedMemory.forEach { fact ->
                         append("- ").append(fact.take(500)).append("\n")
                     }
-                    append("Используй эти заметки только когда они относятся к вопросу. Не додумывай отсутствующие детали.\n")
+                    append("Учитывай только относящиеся к вопросу факты. Не выдумывай детали.\n")
                 }
                 append("<|im_end|>\n")
                 selectedTurns.forEach { turn ->
