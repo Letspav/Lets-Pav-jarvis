@@ -12,12 +12,12 @@ internal object LocalCommandProcessor {
     fun capabilitiesReply(question: String): String? {
         val normalized = question.lowercase(Locale.ROOT).trim()
             .replace(Regex("[!?.,]+$"), "")
-            .replace(Regex("\\s+"), " ")
+            .replace(Regex("\s+"), " ")
 
         // Personal facts must never be guessed by a small language model. Answer
         // identity questions deterministically before inference can invent details.
         val asksAboutAssistantResidence =
-            Regex("""\\bты\\b.*\\b(живешь|живёшь|находишься)\\b|\\b(живешь|живёшь|находишься)\\b.*\\bты\\b""")
+            Regex("""\bты\b.*\b(живешь|живёшь|находишься)\b|\b(живешь|живёшь|находишься)\b.*\bты\b""")
                 .containsMatchIn(normalized) ||
                 normalized in setOf("где живешь", "где живёшь", "твой адрес")
         val asksAboutAssistantAgeOrPassport =
@@ -31,7 +31,7 @@ internal object LocalCommandProcessor {
         }
 
         val asksAboutUserPersonalFacts =
-            Regex("""\\bгде\\s+я\\s+(живу|проживаю|нахожусь)\\b|\\bя\\s+(живу|проживаю)\\s+где\\b""")
+            Regex("""\bгде\s+я\s+(живу|проживаю|нахожусь)\b|\bя\s+(живу|проживаю)\s+где\b""")
                 .containsMatchIn(normalized) ||
                 normalized in setOf(
                     "мой адрес", "какой у меня адрес", "сколько мне лет",
