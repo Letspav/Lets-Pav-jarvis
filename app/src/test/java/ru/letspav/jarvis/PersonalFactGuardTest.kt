@@ -11,7 +11,13 @@ class PersonalFactGuardTest {
             "А ты живёшь где поточнее?",
             "Сколько тебе лет?",
             "У тебя есть паспорт?",
-            "Твой адрес?"
+            "Твой адрес?",
+            "Какая у тебя фамилия?",
+            "Где ты родился?",
+            "В каком году ты родился?",
+            "Когда ты родился?",
+            "Ты родился в 1993 году?",
+            "Тебе 19 лет?"
         )
 
         prompts.forEach { prompt ->
@@ -19,8 +25,7 @@ class PersonalFactGuardTest {
             assertTrue("Expected a deterministic answer for: $prompt", !answer.isNullOrBlank())
             assertTrue(
                 "Answer must identify Жора as software, not invent a human biography: $answer",
-                answer!!.contains("локальный программный помощник") ||
-                    answer.contains("локальный помощник")
+                answer!!.contains("нет человеческой биографии")
             )
         }
     }
