@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit" ]
+    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit", "perf/preview14h-inference-speed" ]
   pull_request:
     branches: [ "main", "feature/llama-inference-prototype" ]
   workflow_dispatch:
@@ -99,7 +99,7 @@ jobs:
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
 
       - name: Prepare clearly named test APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14G.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14H.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
