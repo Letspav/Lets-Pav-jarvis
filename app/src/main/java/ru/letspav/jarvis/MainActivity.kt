@@ -627,13 +627,13 @@ private suspend fun handleQuestion(
         ZhoraPersonality.instruction(context)
     ) { partial ->
         messages[assistantMessageIndex] = ChatMessage(partial, false)
-        // Speak each complete sentence as soon as the model produces it.
-        // The first sentence replaces any queued speech; later sentences are appended.
+        // Stream short word-safe chunks to TTS while the model continues generating.
+        // This keeps speech close to the text instead of waiting for full sentences.
         val sentenceBoundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
         val phraseBoundary = partial.indexOfLast { it.isWhitespace() }
         val usePhraseBoundary = sentenceBoundary < spokenCharacters &&
-            partial.length - spokenCharacters >= 48 &&
-            phraseBoundary >= spokenCharacters + 32
+            partial.length - spokenCharacters >= 20 &&
+            phraseBoundary >= spokenCharacters + 10
         val chunkEnd = when {
             sentenceBoundary >= spokenCharacters -> sentenceBoundary + 1
             usePhraseBoundary -> phraseBoundary
