@@ -63,6 +63,16 @@ Native compatibility workflow run **#13** also completed successfully:
 
 These CI runs prove the app builds, unit tests pass, JNI libraries are packaged, and the native compatibility probe builds for the stated Android target. They do **not** prove that the GGUF model loads or generates useful text on a physical phone.
 
+## Timeout hardening in review
+
+A draft change is isolated on branch `fix/native-generation-timeout` (PR #2, targeting this prototype branch):
+
+- Kotlin passes a 120-second generation budget to JNI.
+- Native prompt evaluation checks the deadline between prompt batches; token generation checks it between generated tokens.
+- A timeout has its own generation stage and a readable Russian error.
+- This is cooperative timeout handling, not a way to forcibly interrupt a single stuck `llama_process` call. If an individual native call never returns, the deadline cannot be observed until it returns. Physical-device testing is still required.
+- The change does not touch `main`, the installed app, local model files or chat history.
+
 ## Next steps
 
 1. Perform a controlled manual device test after the user explicitly chooses to install the test APK and import the model.
