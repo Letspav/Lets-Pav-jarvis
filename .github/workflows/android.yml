@@ -75,6 +75,6 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LETS_PAV_JARVIS_PREVIEW14J
-          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14J.apk
+          name: LETS_PAV_JARVIS_PREVIEW14K
+          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14K.apk
           if-no-files-found: error
