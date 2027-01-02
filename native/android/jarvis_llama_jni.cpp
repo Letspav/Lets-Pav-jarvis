@@ -18,6 +18,7 @@ constexpr int THREAD_LIMIT = 2;
 std::mutex runtime_mutex;
 // Read independently from the UI thread; never wait for runtime_mutex.
 std::atomic<int> generation_stage{0};
+std::atomic<int> generation_tokens{0};
 llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_initialized = false;
@@ -136,6 +137,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
 extern "C"
 JNIEXPORT jstring JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text, jint requested_tokens) {
+    generation_tokens.store(0, std::memory_order_relaxed);
     generation_stage.store(1, std::memory_order_relaxed);
     if (prompt_text == nullptr) {
         generation_stage.store(6, std::memory_order_relaxed);
@@ -232,6 +234,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
             break;
         }
         output.append(piece, static_cast<size_t>(piece_size));
+        generation_tokens.fetch_add(1, std::memory_order_relaxed);
 
         llama_batch_ext_clear(batch);
         const int32_t index = llama_batch_ext_add_token(batch, 0, token);
@@ -262,6 +265,12 @@ extern "C"
 JNIEXPORT jint JNICALL
 Java_ru_letspav_jarvis_LlamaNative_nativeGenerationStage(JNIEnv *, jobject) {
     return static_cast<jint>(generation_stage.load(std::memory_order_relaxed));
+}
+
+extern "C"
+JNIEXPORT jint JNICALL
+Java_ru_letspav_jarvis_LlamaNative_nativeGeneratedTokens(JNIEnv *, jobject) {
+    return static_cast<jint>(generation_tokens.load(std::memory_order_relaxed));
 }
 
 extern "C"
