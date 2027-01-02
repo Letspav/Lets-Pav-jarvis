@@ -60,6 +60,14 @@ class LocalCommandProcessorTest {
     }
 
     @Test
+    fun answersCapabilityQuestionFromItsOwnPerspective() {
+        val answer = LocalCommandProcessor.capabilitiesReply("Что ты умеешь?")
+        assertTrue(answer!!.startsWith("Я Жора"))
+        assertTrue(answer.contains("Я могу"))
+        assertNull(LocalCommandProcessor.capabilitiesReply("что умею я"))
+    }
+
+    @Test
     fun routesGreetingHelpAndStatus() {
         val greeting = LocalCommandProcessor.reply("привет")
         assertTrue(greeting.contains("Жора на связи"))

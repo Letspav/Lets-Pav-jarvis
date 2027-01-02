@@ -9,6 +9,16 @@ import java.util.Locale
  * The clock is injectable so date/time routing can be tested deterministically.
  */
 internal object LocalCommandProcessor {
+    fun capabilitiesReply(question: String): String? {
+        val normalized = question.lowercase(Locale.ROOT).trim().replace(Regex("[!?.,]+$"), "")
+        val asksAboutCapabilities = normalized in setOf(
+            "что ты умеешь", "что умеешь", "что ты можешь", "что можешь",
+            "какие у тебя возможности", "расскажи что ты умеешь", "чем ты можешь помочь"
+        )
+        if (!asksAboutCapabilities) return null
+        return "Я Жора, локальный помощник на этом телефоне. Я могу вести короткий диалог с загруженной ИИ-моделью, считать примеры, а также отвечать голосом и принимать голосовой ввод, если он включён."
+    }
+
     fun reply(question: String, now: LocalDateTime = LocalDateTime.now()): String {
         val normalized = question.lowercase(Locale.ROOT).trim()
         val nowTime = now.format(DateTimeFormatter.ofPattern("HH:mm"))
