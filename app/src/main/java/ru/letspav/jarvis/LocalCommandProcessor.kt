@@ -10,7 +10,37 @@ import java.util.Locale
  */
 internal object LocalCommandProcessor {
     fun capabilitiesReply(question: String): String? {
-        val normalized = question.lowercase(Locale.ROOT).trim().replace(Regex("[!?.,]+$"), "")
+        val normalized = question.lowercase(Locale.ROOT).trim()
+            .replace(Regex("[!?.,]+$"), "")
+            .replace(Regex("\\s+"), " ")
+
+        // Personal facts must never be guessed by a small language model. Answer
+        // identity questions deterministically before inference can invent details.
+        val asksAboutAssistantResidence = normalized in setOf(
+            "где ты живешь", "где ты живёшь", "ты живешь где", "ты живёшь где",
+            "где живешь", "где живёшь", "твой адрес", "где ты находишься"
+        )
+        val asksAboutAssistantAgeOrPassport = normalized in setOf(
+            "сколько тебе лет", "тебе сколько лет", "какой у тебя возраст",
+            "у тебя есть паспорт", "у тебя паспорт есть", "ты человек",
+            "у тебя есть семья"
+        )
+        if (asksAboutAssistantResidence || asksAboutAssistantAgeOrPassport) {
+            return "Я Жора, локальный программный помощник на этом телефоне. У меня нет человеческого возраста, паспорта, семьи или физического места жительства. Я не буду придумывать такие сведения."
+        }
+
+        val asksAboutUserPersonalFacts = normalized in setOf(
+            "где я живу", "где я проживаю", "мой адрес", "какой у меня адрес",
+            "сколько мне лет", "какой у меня возраст", "у меня есть паспорт",
+            "где находится мой дом"
+        )
+        if (asksAboutUserPersonalFacts) {
+            return "Я не знаю этого достоверно. Не буду угадывать твой адрес, место жительства, возраст или личные данные. Сообщай такие сведения только если сам считаешь нужным."
+        }
+
+        if (normalized in setOf("кто тебя создал", "кто тебя разработал", "кто твой создатель")) {
+            return "Я локальный помощник Жора в приложении LET'S PAV JARVIS. Меня разработали для этого приложения; я не человек и не обладаю собственной биографией."
+        }
         val asksAboutCapabilities = normalized in setOf(
             "что ты умеешь", "что умеешь", "что ты можешь", "что можешь",
             "какие у тебя возможности", "расскажи что ты умеешь", "чем ты можешь помочь"
