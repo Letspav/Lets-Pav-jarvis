@@ -116,12 +116,13 @@ internal class LocalAssistantEngine : AssistantEngine {
             // tokenCount pass and keep prompt prefill as short as possible.
             val prompt = buildString {
                 append("<|im_start|>system\n")
-                append("Ты Жора. Отвечай только по-русски, сразу и кратко.\n")
+                append("Ты Жора. Кратко отвечай по-русски, сразу по сути.\n")
                 append("<|im_end|>\n<|im_start|>user\n")
                 append(question.trim())
                 append(" /no_think\n<|im_end|>\n<|im_start|>assistant\n")
             }
-            val generated = LlamaNative.generate(prompt, 64, onPartial)?.trim()
+            // A smaller output budget keeps replies concise and cuts total decode time.
+            val generated = LlamaNative.generate(prompt, 48, onPartial)?.trim()
             if (!generated.isNullOrBlank()) return generated
             val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
                 ?: "Нативный движок не передал подробности ошибки."

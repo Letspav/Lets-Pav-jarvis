@@ -2,7 +2,7 @@ name: Android build
 
 on:
   push:
-    branches: [ "main", "feature/llama-inference-prototype" ]
+    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice" ]
   pull_request:
     branches: [ "main", "feature/llama-inference-prototype" ]
   workflow_dispatch:
