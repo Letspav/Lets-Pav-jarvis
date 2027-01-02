@@ -132,7 +132,6 @@ private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> U
     var isWritingHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isResponding by remember { mutableStateOf(false) }
-    var generationStatus by remember { mutableStateOf("") }
     val messages = remember {
         mutableStateListOf<ChatMessage>().apply {
             addAll(LocalChatHistory.load(context))
@@ -147,16 +146,6 @@ private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> U
         }
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(isResponding) {
-        if (isResponding) {
-            while (true) {
-                generationStatus = LlamaNative.generationStageMessage()
-                delay(350)
-            }
-        } else {
-            generationStatus = ""
-        }
-    }
     var exportStatus by remember { mutableStateOf("") }
 
     val modelPicker = rememberLauncherForActivityResult(
@@ -350,9 +339,6 @@ private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> U
                     )
                 }
                 Text(modelStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
-                if (isResponding && generationStatus.isNotBlank()) {
-                    Text(generationStatus, color = JarvisCyan, style = MaterialTheme.typography.labelSmall)
-                }
                 if (modelStatus.contains("локальная ИИ-модель загружена", ignoreCase = true)) {
                     Text(
                         "Модель уже сохранена в памяти приложения и активна. Кнопка выше нужна только для замены модели.",
@@ -631,12 +617,12 @@ private suspend fun handleQuestion(
         // This keeps speech close to the text instead of waiting for full sentences.
         val sentenceBoundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
         val phraseBoundary = partial.indexOfLast { it.isWhitespace() }
-        val usePhraseBoundary = sentenceBoundary < spokenCharacters &&
-            partial.length - spokenCharacters >= 20 &&
-            phraseBoundary >= spokenCharacters + 10
+        val available = partial.length - spokenCharacters
+        val firstChunkReady = !speechStarted && available >= 8 && phraseBoundary >= spokenCharacters + 3
+        val nextChunkReady = speechStarted && available >= 16 && phraseBoundary >= spokenCharacters + 8
         val chunkEnd = when {
             sentenceBoundary >= spokenCharacters -> sentenceBoundary + 1
-            usePhraseBoundary -> phraseBoundary
+            firstChunkReady || nextChunkReady -> phraseBoundary + 1
             else -> spokenCharacters
         }
         if (chunkEnd > spokenCharacters) {
@@ -645,11 +631,7 @@ private suspend fun handleQuestion(
                 if (speechStarted) onSpeakQueued(chunk) else onSpeak(chunk)
                 speechStarted = true
             }
-            spokenCharacters = if (usePhraseBoundary && sentenceBoundary < spokenCharacters) {
-                phraseBoundary + 1
-            } else {
-                sentenceBoundary + 1
-            }
+            spokenCharacters = chunkEnd
         }
     }
     messages[assistantMessageIndex] = ChatMessage(answer, false)
