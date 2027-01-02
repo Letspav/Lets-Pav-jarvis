@@ -11,7 +11,7 @@ class AssistantEngineTest {
 
         assertEquals("Получилось: 35.", engine.respond("5*7", emptyList()))
         assertEquals(
-            "Пока я не знаю, как выполнить эту команду. Сейчас доступны дата, время и вычисления. Для свободного интеллектуального диалога позже подключим отдельную модель.",
+            "Пока не умею это делать. Сейчас доступны дата, время и вычисления. Не буду изображать гения на пустом месте: для свободного диалога нужна локальная ИИ-модель.",
             engine.respond("расскажи сказку", emptyList())
         )
     }
@@ -28,6 +28,20 @@ class AssistantEngineTest {
     }
 
     @Test
+    fun defaultConversationContextKeepsOnlyOneShortRecentTurn() {
+        val turns = listOf(
+            ConversationTurn(ConversationRole.USER, "старый вопрос"),
+            ConversationTurn(ConversationRole.ASSISTANT, "старый ответ"),
+            ConversationTurn(ConversationRole.USER, "последний вопрос")
+        )
+
+        val result = ConversationContext.limit(turns)
+
+        assertEquals(1, result.size)
+        assertEquals("последний вопрос", result.single().content)
+    }
+
+    @Test
     fun conversationContextTruncatesLongTurnToCharacterBudget() {
         val turns = listOf(
             ConversationTurn(ConversationRole.USER, "старое"),
@@ -39,6 +53,49 @@ class AssistantEngineTest {
 
         assertEquals(10, result.sumOf { it.content.length })
         assertEquals("ный-вопрос", result.last().content)
+    }
+
+    @Test
+    fun promptBudgetDropsOldestConversationBeforeMemory() = runBlocking {
+        val turns = listOf(
+            ConversationTurn(ConversationRole.USER, "old"),
+            ConversationTurn(ConversationRole.ASSISTANT, "recent")
+        )
+        val prompt = PromptContextBudget.fit(
+            memory = listOf("memory"),
+            conversation = turns,
+            maxPromptTokens = 12,
+            tokenCount = { it.length },
+            buildPrompt = { memory, history -> memory.joinToString() + history.joinToString { it.content } }
+        )
+
+        assertEquals("memoryrecent", prompt)
+    }
+
+    @Test
+    fun promptBudgetDropsMemoryWhenConversationAloneIsTooLarge() = runBlocking {
+        val prompt = PromptContextBudget.fit(
+            memory = listOf("old-memory", "new-memory"),
+            conversation = listOf(ConversationTurn(ConversationRole.USER, "question")),
+            maxPromptTokens = 8,
+            tokenCount = { it.length },
+            buildPrompt = { memory, _ -> memory.joinToString() + "question" }
+        )
+
+        assertEquals("question", prompt)
+    }
+
+    @Test
+    fun promptBudgetReturnsNullWhenRequiredPromptCannotFit() = runBlocking {
+        val prompt = PromptContextBudget.fit(
+            memory = emptyList(),
+            conversation = emptyList(),
+            maxPromptTokens = 4,
+            tokenCount = { it.length },
+            buildPrompt = { _, _ -> "required-question" }
+        )
+
+        assertEquals(null, prompt)
     }
 
     @Test

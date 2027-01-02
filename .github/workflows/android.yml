@@ -2,13 +2,11 @@ name: Android build
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/llama-inference-prototype", "perf/fast-streaming-voice", "fix/preview14-clean-thinking-stream-v2", "fix/preview14b-clean-install", "fix/preview14c-output-sanitizer", "perf/14d-natural-russian-speech", "fix/preview14e-tts-duplicate-guard", "fix/calculator-strict-expression", "perf/preview14g-10s-response-limit", "perf/preview14h-inference-speed", "fix/preview14i-complete-speech", "fix/preview14j-adaptive-long-answers", "release/0.4.15-unified-app" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "feature/llama-inference-prototype" ]
   workflow_dispatch:
 
-# Serialize builds so simultaneous pushes cannot race while saving the
-# persistent debug signing-key cache or Gradle caches.
 concurrency:
   group: android-build-${{ github.ref }}
   cancel-in-progress: true
@@ -20,42 +18,63 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout (including pinned llama.cpp submodule)
         uses: actions/checkout@v4
-
+        with:
+          submodules: recursive
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-
-      - name: Set up Android SDK
+      - name: Set up Android SDK, NDK and CMake
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-
-      # Keep the Android debug signing key stable between CI runs.
-      # This cache is a convenience, not a guaranteed permanent backup.
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;29.0.13113456 cmake;3.31.6'
       - name: Restore persistent debug signing key
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: ~/.android/debug.keystore
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
-
+      - name: Ensure persistent debug signing key exists
+        run: |
+          mkdir -p ~/.android
+          if [ ! -s ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          test -s ~/.android/debug.keystore
+      - name: Verify pinned llama.cpp checkout
+        run: |
+          test -f third_party/llama.cpp/include/llama.h
+          test "$(git -C third_party/llama.cpp rev-parse HEAD)" = "1642219b9d39a152f273ed18627efc509affa075"
       - name: Run unit tests
         run: gradle testDebugUnitTest
-
-      - name: Build debug APK
+      - name: Build debug APK (single app identity)
         run: gradle assembleDebug
-
+      - name: Verify JNI libraries, signature and app identity
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libjarvis-llama.so'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'lib/arm64-v8a/libc++_shared.so'
+          test -s ~/.android/debug.keystore
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          test -x "$BUILD_TOOLS/apksigner"
+          test -x "$BUILD_TOOLS/aapt"
+          "$BUILD_TOOLS/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+          "$BUILD_TOOLS/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep -F -m1 "package: name='ru.letspav.jarvis'"
+      - name: Save persistent debug signing key
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: jarvis-debug-signing-key-v1-${{ runner.os }}
+      - name: Prepare unified APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_0_4_15.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: lets-pav-jarvis-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: LETS_PAV_JARVIS_0_4_15
+          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_0_4_15.apk
           if-no-files-found: error

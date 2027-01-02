@@ -1,11 +1,13 @@
 package ru.letspav.jarvis
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
 /**
- * Thin, optional JNI boundary for the on-device llama.cpp runtime.
- *
- * The native library is deliberately not loaded during app startup. Until the
- * native runtime is packaged with the app, or a future integration explicitly
- * enables it, existing offline assistant features remain unaffected.
+ * Optional JNI boundary for the on-device llama.cpp runtime.
+ * No model is downloaded and no network request is made by this wrapper.
  */
 internal object LlamaNative {
     @Volatile
@@ -16,6 +18,7 @@ internal object LlamaNative {
 
     @Volatile
     private var loadFailure: String? = null
+
 
     @Synchronized
     fun loadLibraryIfAvailable(): Boolean {
@@ -36,10 +39,107 @@ internal object LlamaNative {
 
     fun availabilityMessage(): String? = loadFailure
 
+    suspend fun loadModel(absolutePath: String): Int = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext -1
+        nativeLoadModel(absolutePath)
+    }
+
+    suspend fun generate(
+        prompt: String,
+        maxTokens: Int = 160,
+        timeoutMs: Int = 10_000,
+        onPartial: (String) -> Unit = {}
+    ): String? = kotlinx.coroutines.coroutineScope {
+        if (!loadLibraryIfAvailable()) return@coroutineScope null
+        val generation = async(Dispatchers.IO) {
+            runCatching { nativeGenerate(prompt, maxTokens, timeoutMs.coerceIn(10_000, 20_000)) }.getOrNull()
+        }
+        var lastText = ""
+        var lastVisibleText = ""
+        try {
+            while (generation.isActive) {
+                val current = withContext(Dispatchers.IO) {
+                    runCatching { nativeGeneratedText() }.getOrDefault("")
+                }
+                if (current.length > lastText.length && current.startsWith(lastText)) {
+                    lastText = current
+                    val visible = ThinkingTextFilter.clean(current)
+                    if (visible.isNotBlank() && visible != lastVisibleText &&
+                        visible.startsWith(lastVisibleText)
+                    ) {
+                        lastVisibleText = visible
+                        onPartial(visible)
+                    }
+                }
+                delay(25)
+            }
+            val result = generation.await()
+            val finalText = result?.takeIf { it.isNotEmpty() } ?: lastText
+            val visibleResult = ThinkingTextFilter.clean(finalText)
+            if (visibleResult.isNotBlank() && visibleResult != lastVisibleText) {
+                onPartial(visibleResult)
+            }
+            visibleResult.takeIf { it.isNotBlank() }
+        } finally {
+            if (generation.isActive) generation.cancel()
+        }
+    }
+
+    suspend fun contextSize(): Int? = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext null
+        runCatching { nativeContextSize().takeIf { it > 0 } }.getOrNull()
+    }
+
+    suspend fun tokenCount(prompt: String): Int? = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext null
+        runCatching { nativeTokenCount(prompt).takeIf { it >= 0 } }.getOrNull()
+    }
+
+    suspend fun generationStageMessage(): String = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext "Нативный движок недоступен"
+        val stage = runCatching { nativeGenerationStage() }.getOrDefault(0)
+        val generated = if (stage == 3 || stage == 4) {
+            runCatching { nativeGeneratedTokens() }.getOrDefault(0)
+        } else 0
+        when (stage) {
+            1 -> "Подготовка запроса…"
+            2 -> "Токенизация запроса…"
+            3 -> "Читаю контекст: обработано $generated токенов…"
+            4 -> "Генерация ответа… токенов: $generated"
+            5 -> "Генерация завершена, готовлю ответ…"
+            6 -> "Ошибка на этапе генерации"
+            7 -> "Превышено время ожидания генерации"
+            else -> "Ожидание локальной модели…"
+        }
+    }
+
+    suspend fun generationError(): String? = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext availabilityMessage()
+        runCatching { nativeLastError() }.getOrNull()
+    }
+
+    suspend fun unloadModel() = withContext(Dispatchers.IO) {
+        if (loadLibraryIfAvailable()) runCatching { nativeUnloadModel() }
+    }
+
     external fun nativeSystemInfo(): String
 
-    /** Returns 0 on success; non-zero values describe a failed load stage. */
+    /** Returns 0 on success; negative or positive values describe a failed stage. */
     external fun nativeLoadModel(absolutePath: String): Int
+
+    external fun nativeGenerate(prompt: String, maxTokens: Int, timeoutMs: Int): String?
+
+    external fun nativeGenerationStage(): Int
+
+    external fun nativeGeneratedTokens(): Int
+
+    external fun nativeGeneratedText(): String
+
+    external fun nativeLastError(): String
+
+    external fun nativeContextSize(): Int
+
+    external fun nativeTokenCount(prompt: String): Int
 
     external fun nativeUnloadModel()
 }

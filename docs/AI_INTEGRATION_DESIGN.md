@@ -1,6 +1,6 @@
 # AI integration design
 
-Status: design proposal, not an enabled network feature.
+Status: design proposal for a future optional cloud feature; no cloud network integration is enabled.
 Date: 2027-01-02
 
 ## Goals
@@ -81,7 +81,7 @@ The app must not request broad storage, contacts, microphone-background, or unre
 ## Rollout stages
 
 ### Stage A: design and review
-- Keep the current app offline.
+- Keep the cloud feature disabled.
 - Document the gateway contract, privacy notice, free-only restrictions, and failure behavior.
 - Do not add a provider key or enable network calls.
 
@@ -103,12 +103,12 @@ The app must not request broad storage, contacts, microphone-background, or unre
 
 ## Current decision
 
-No network integration is enabled by this document. The current version 0.4.7 remains offline. A compact local-model candidate (Qwen3-0.6B Q4_K_M) has been selected for research only; it has not been downloaded or integrated.
+The local and cloud AI tracks are separate.
 
-For the first on-device proof of concept, prefer the official llama.cpp Android Studio binding rather than requiring the user to operate Termux. Keep the model in app-private storage, download it only after explicit user action, verify its SHA-256, and test with a 2048-token context before considering larger settings. No model weights belong in the APK.
+The local llama.cpp prototype is implemented in `feature/llama-inference-prototype`. The current model candidate is Qwen3-0.6B Q4_0 GGUF (`Qwen3-0.6B-Q4_0.gguf`), with SHA-256 `da2572f16c06133561ce56accaa822216f2391ef4d37fba427801cd6736417d4`. A GitHub Actions workflow downloads and verifies this artifact. It is not bundled into the APK and has not yet been tested on the user's phone. See `docs/LOCAL_INFERENCE_INTEGRATION_STATUS.md`.
 
-OpenRouter remains a candidate transport because it provides an OpenAI-compatible API and free model variants. However, the 2027-01-02 provider review found privacy caveats in several popular free endpoints: NVIDIA free endpoints disclose prompt logging and advise against sending personal data; Liquid states that prompts and outputs may be retained and used for training; another candidate, Ling 3.2 Flash, is scheduled to retire on 2027-01-04. Therefore no exact model has been approved. See `docs/AI_PROVIDER_RESEARCH.md`.
+The cloud design remains disabled. No exact cloud model has been approved. The 2027-01-02 provider review found privacy caveats in several popular free endpoints: NVIDIA free endpoints disclose prompt logging and advise against sending personal data; Liquid states that prompts and outputs may be retained and used for training; another candidate, Ling 3.2 Flash, is scheduled to retire on 2027-01-04. See `docs/AI_PROVIDER_RESEARCH.md`.
 
 Cloudflare Workers AI is an alternative gateway/runtime candidate, not an automatically selected dependency. Its free allowance is limited, and usage must fail closed rather than trigger a paid upgrade.
 
-No provider account, API key, payment method, gateway deployment, or live network request has been created or configured. No APK release should be produced from this design-only stage.
+No provider account, API key, payment method, gateway deployment, or live cloud request has been created or configured. No cloud integration or paid service may be enabled without explicit approval.
