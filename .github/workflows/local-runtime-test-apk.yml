@@ -1,4 +1,5 @@
 name: Local llama.cpp device test APK
+# Revalidate isolated device APK on current feature head
 
 on:
   push:
