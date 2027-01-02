@@ -42,6 +42,49 @@ class AssistantEngineTest {
     }
 
     @Test
+    fun promptBudgetDropsOldestConversationBeforeMemory() {
+        val turns = listOf(
+            ConversationTurn(ConversationRole.USER, "old"),
+            ConversationTurn(ConversationRole.ASSISTANT, "recent")
+        )
+        val prompt = PromptContextBudget.fit(
+            memory = listOf("memory"),
+            conversation = turns,
+            maxPromptTokens = 10,
+            tokenCount = { it.length },
+            buildPrompt = { memory, history -> memory.joinToString() + history.joinToString { it.content } }
+        )
+
+        assertEquals("memoryrecent", prompt)
+    }
+
+    @Test
+    fun promptBudgetDropsMemoryWhenConversationAloneIsTooLarge() {
+        val prompt = PromptContextBudget.fit(
+            memory = listOf("old-memory", "new-memory"),
+            conversation = listOf(ConversationTurn(ConversationRole.USER, "question")),
+            maxPromptTokens = 8,
+            tokenCount = { it.length },
+            buildPrompt = { memory, history -> memory.joinToString() + history.joinToString { it.content } }
+        )
+
+        assertEquals("question", prompt)
+    }
+
+    @Test
+    fun promptBudgetReturnsNullWhenRequiredPromptCannotFit() {
+        val prompt = PromptContextBudget.fit(
+            memory = emptyList(),
+            conversation = emptyList(),
+            maxPromptTokens = 4,
+            tokenCount = { it.length },
+            buildPrompt = { _, _ -> "required-question" }
+        )
+
+        assertEquals(null, prompt)
+    }
+
+    @Test
     fun conversationContextReturnsEmptyForInvalidLimits() {
         val turns = listOf(ConversationTurn(ConversationRole.USER, "привет"))
 
