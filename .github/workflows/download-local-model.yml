@@ -1,4 +1,5 @@
 name: Download local Qwen model
+# Authorized isolated device-test download, 2027-01-02
 
 on:
   push:
