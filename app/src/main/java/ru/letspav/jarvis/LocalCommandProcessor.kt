@@ -53,7 +53,10 @@ internal object LocalCommandProcessor {
             ).containsMatchIn(normalized) ||
                 Regex("""\b(ты\s+родился\s+в\s+\d{4}|тебе\s+\d+\s+лет)\b""")
                     .containsMatchIn(normalized)
-        if (asksAboutAssistantResidence || asksAboutAssistantAgeOrPassport || asksAboutAssistantBiography) {
+        if (asksAboutAssistantResidence) {
+            return "Я Жора, локальный помощник в LET'S PAV JARVIS. Работаю прямо на этом телефоне, поэтому у меня нет человеческого города или места рождения."
+        }
+        if (asksAboutAssistantAgeOrPassport || asksAboutAssistantBiography) {
             return "Я программа, у меня нет человеческой биографии. Так что вопрос забавный, но немного глупый. Давай лучше о чём-нибудь полезном."
         }
 
