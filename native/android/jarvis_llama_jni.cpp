@@ -178,8 +178,15 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
     }
 
     llama_context_params context_params = llama_context_default_params();
-    const uint32_t trained_context = llama_model_n_ctx_train(model);
-    context_params.n_ctx = std::min(CONTEXT_LIMIT, trained_context);
+    const int32_t trained_context = llama_model_n_ctx_train(model);
+    // Reject malformed/unsupported metadata instead of converting a negative
+    // training context to a huge unsigned value and creating an invalid context.
+    if (trained_context <= 1) {
+        log_info("Model reports an invalid training context size.");
+        release_locked();
+        return 3;
+    }
+    context_params.n_ctx = std::min(CONTEXT_LIMIT, static_cast<uint32_t>(trained_context));
     context_params.n_batch = BATCH_LIMIT;
     context_params.n_ubatch = BATCH_LIMIT;
     context_params.n_threads = THREAD_LIMIT;
