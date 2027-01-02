@@ -22,8 +22,8 @@ internal data class ConversationTurn(
 internal object ConversationContext {
     fun limit(
         turns: List<ConversationTurn>,
-        maxTurns: Int = 6,
-        maxCharacters: Int = 1_800
+        maxTurns: Int = 2,
+        maxCharacters: Int = 600
     ): List<ConversationTurn> {
         if (maxTurns <= 0 || maxCharacters <= 0) return emptyList()
 
@@ -56,7 +56,7 @@ internal object PromptContextBudget {
         buildPrompt: (List<String>, List<ConversationTurn>) -> String
     ): String? {
         if (maxPromptTokens <= 0) return null
-        val selectedMemory = memory.takeLast(8).map { it.take(180) }.toMutableList()
+        val selectedMemory = memory.takeLast(2).map { it.take(100) }.toMutableList()
         val selectedTurns = ConversationContext.limit(conversation).toMutableList()
 
         while (true) {
@@ -142,7 +142,7 @@ internal class LocalAssistantEngine : AssistantEngine {
                 status = "Локальная ИИ-модель загружена, но запрос слишком длинный."
                 return "Не удалось подготовить запрос: $detail"
             }
-            val generated = LlamaNative.generate(prompt, 80, onPartial)?.trim()
+            val generated = LlamaNative.generate(prompt, 64, onPartial)?.trim()
             if (!generated.isNullOrBlank()) return generated
             val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
                 ?: "Нативный движок не передал подробности ошибки."
