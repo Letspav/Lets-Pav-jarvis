@@ -71,10 +71,10 @@ jobs:
           path: ~/.android/debug.keystore
           key: jarvis-debug-signing-key-v1-${{ runner.os }}
       - name: Prepare clearly named test APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14M.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14N.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LETS_PAV_JARVIS_PREVIEW14M
-          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14M.apk
+          name: LETS_PAV_JARVIS_PREVIEW14N
+          path: app/build/outputs/apk/debug/LETS_PAV_JARVIS_PREVIEW14N.apk
           if-no-files-found: error
