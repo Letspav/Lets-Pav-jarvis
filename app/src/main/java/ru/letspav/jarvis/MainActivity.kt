@@ -438,7 +438,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> U
                 }
 
                 Text(
-                    "JARVIS 0.4.7  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    "JARVIS 0.4.14  •  ЛОКАЛЬНЫЙ РЕЖИМ",
                     modifier = Modifier.fillMaxWidth(),
                     color = JarvisMuted,
                     style = MaterialTheme.typography.labelSmall
