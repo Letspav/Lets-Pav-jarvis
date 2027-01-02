@@ -28,7 +28,9 @@ LET'S PAV JARVIS — экспериментальный open-source проект
 - Чат вызывает локальную генерацию, когда модель успешно загружена; при ошибке возвращается к офлайн-командам.
 - Импорт GGUF выполняется по явному выбору пользователя, с проверками файла и безопасной заменой активной модели через staged-файл.
 - Нативная библиотека `libjarvis-llama.so` и C++ runtime включаются в экспериментальный debug APK для `arm64-v8a`.
-- Android build workflow №128 завершился успешно: unit-тесты, сборка APK и проверка упаковки JNI-библиотек прошли.
+- Android build workflow №133 завершился успешно: unit-тесты, сборка APK и проверка упаковки JNI-библиотек прошли.
+- Отдельный native compatibility workflow №13 успешно собрал `llama.cpp` и JNI-библиотеку для `arm64-v8a` с целевой платформой Android API 26.
+- Артефакты обеих проверок опубликованы в GitHub Actions: [Android build #133](https://github.com/Letspav/Lets-Pav-jarvis/actions/runs/53223652830) и [native compatibility #13](https://github.com/Letspav/Lets-Pav-jarvis/actions/runs/53223652853).
 
 Начальная модель-кандидат — Qwen3 0.6B GGUF в квантовании Q4_0. Отдельный workflow скачивает модель и проверяет SHA-256. Наличие проверенного GitHub Actions artifact не означает, что модель установлена на телефон или что генерация уже проверена на нём.
 
