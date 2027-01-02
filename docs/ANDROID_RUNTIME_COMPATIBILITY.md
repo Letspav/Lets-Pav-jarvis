@@ -62,3 +62,7 @@ Initial candidate remains Qwen3-0.6B Q4_K_M. The model must be downloaded only a
 - No model weights bundled into the regular APK.
 - No change to minSdk, app version, or release APK until compatibility is proven.
 - No claim that local inference works on the user's phone until the user tests the prototype on-device.
+
+## CI experiment
+
+The isolated GitHub Actions workflow `.github/workflows/native-compatibility.yml` builds the pinned llama.cpp native library and the JARVIS JNI wrapper for arm64-v8a with Android API 26. It also checks the JNI exports and packages the shared libraries as a separate artifact. This workflow is a build-compatibility probe only; it does not change or package the production Android APK, and it does not download model weights.
