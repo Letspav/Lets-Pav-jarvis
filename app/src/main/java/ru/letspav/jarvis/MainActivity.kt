@@ -620,40 +620,44 @@ private suspend fun handleQuestion(
     messages.add(ChatMessage("Жора готовит ответ…", false))
     var speechStarted = false
     var spokenCharacters = 0
-    val answer = assistantEngine.respond(
+    var latestStreamedText = ""
+    val rawAnswer = assistantEngine.respond(
         question,
         conversation,
         LocalAssistantMemory.load(context),
         ZhoraPersonality.instruction(context)
-    ) { partial ->
-        messages[assistantMessageIndex] = ChatMessage(partial, false)
-        // Stream short word-safe chunks to TTS while the model continues generating.
-        // This keeps speech close to the text instead of waiting for full sentences.
-        val sentenceBoundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
-        val phraseBoundary = partial.indexOfLast { it.isWhitespace() }
-        val available = partial.length - spokenCharacters
-        // Speak the first complete word as soon as possible; then send short chunks
-        // continuously instead of waiting for a full sentence.
-        val firstChunkReady = !speechStarted && available >= 5 && phraseBoundary >= spokenCharacters + 3
-        val nextChunkReady = speechStarted && available >= 10 && phraseBoundary >= spokenCharacters + 5
-        val chunkEnd = when {
-            sentenceBoundary >= spokenCharacters -> sentenceBoundary + 1
-            firstChunkReady || nextChunkReady -> phraseBoundary + 1
-            else -> spokenCharacters
-        }
-        if (chunkEnd > spokenCharacters) {
-            val chunk = partial.substring(spokenCharacters, chunkEnd).trim()
-            if (chunk.isNotBlank()) {
-                if (speechStarted) onSpeakQueued(chunk) else onSpeak(chunk)
-                speechStarted = true
+    ) { rawPartial ->
+        val partial = ThinkingTextFilter.clean(rawPartial)
+        // Only consume cumulative snapshots. Rewritten snapshots invalidate character offsets.
+        if (partial.startsWith(latestStreamedText)) {
+            latestStreamedText = partial
+            messages[assistantMessageIndex] = ChatMessage(partial, false)
+            val sentenceBoundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
+            val phraseBoundary = partial.indexOfLast { it.isWhitespace() }
+            val available = partial.length - spokenCharacters
+            val firstChunkReady = !speechStarted && available >= 5 && phraseBoundary >= spokenCharacters + 3
+            val nextChunkReady = speechStarted && available >= 10 && phraseBoundary >= spokenCharacters + 5
+            val chunkEnd = when {
+                sentenceBoundary >= spokenCharacters -> sentenceBoundary + 1
+                firstChunkReady || nextChunkReady -> phraseBoundary + 1
+                else -> spokenCharacters
             }
-            spokenCharacters = chunkEnd
+            if (chunkEnd > spokenCharacters) {
+                val chunk = partial.substring(spokenCharacters, chunkEnd).trim()
+                if (chunk.isNotBlank()) {
+                    if (speechStarted) onSpeakQueued(chunk) else onSpeak(chunk)
+                    speechStarted = true
+                }
+                spokenCharacters = chunkEnd
+            }
         }
     }
+    val answer = ThinkingTextFilter.clean(rawAnswer)
     messages[assistantMessageIndex] = ChatMessage(answer, false)
-    val remainingSpeech = answer.drop(spokenCharacters).trim()
+    val canAppendFinal = answer.startsWith(latestStreamedText)
+    val remainingSpeech = if (canAppendFinal) answer.drop(spokenCharacters).trim() else answer
     if (remainingSpeech.isNotBlank()) {
-        if (speechStarted) onSpeakQueued(remainingSpeech) else onSpeak(remainingSpeech)
+        if (canAppendFinal && speechStarted) onSpeakQueued(remainingSpeech) else onSpeak(remainingSpeech)
     }
 }
 
