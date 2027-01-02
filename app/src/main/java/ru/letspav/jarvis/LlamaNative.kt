@@ -19,6 +19,8 @@ internal object LlamaNative {
     @Volatile
     private var loadFailure: String? = null
 
+    private const val GENERATION_TIMEOUT_MS = 120_000
+
     @Synchronized
     fun loadLibraryIfAvailable(): Boolean {
         if (loadAttempted) return loadSucceeded
@@ -50,7 +52,7 @@ internal object LlamaNative {
     ): String? = kotlinx.coroutines.coroutineScope {
         if (!loadLibraryIfAvailable()) return@coroutineScope null
         val generation = async(Dispatchers.IO) {
-            runCatching { nativeGenerate(prompt, maxTokens) }.getOrNull()
+            runCatching { nativeGenerate(prompt, maxTokens, GENERATION_TIMEOUT_MS) }.getOrNull()
         }
         var lastText = ""
         try {
@@ -95,6 +97,7 @@ internal object LlamaNative {
             4 -> "Генерация ответа… токенов: $generated"
             5 -> "Генерация завершена, готовлю ответ…"
             6 -> "Ошибка на этапе генерации"
+            7 -> "Превышено время ожидания генерации"
             else -> "Ожидание локальной модели…"
         }
     }
@@ -113,7 +116,7 @@ internal object LlamaNative {
     /** Returns 0 on success; negative or positive values describe a failed stage. */
     external fun nativeLoadModel(absolutePath: String): Int
 
-    external fun nativeGenerate(prompt: String, maxTokens: Int): String?
+    external fun nativeGenerate(prompt: String, maxTokens: Int, timeoutMs: Int): String?
 
     external fun nativeGenerationStage(): Int
 
