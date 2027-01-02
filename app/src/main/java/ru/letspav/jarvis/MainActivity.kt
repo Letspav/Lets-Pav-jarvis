@@ -49,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 
@@ -82,7 +81,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         installSplashScreen()
         super.onCreate(savedInstanceState)
         speechEngine = TextToSpeech(this, this)
-        setContent { JarvisScreen(onSpeak = { speak(it) }) }
+        setContent { JarvisScreen(onSpeak = { speak(it) }, onSpeakQueued = { speak(it, TextToSpeech.QUEUE_ADD) }) }
     }
 
     override fun onInit(status: Int) {
@@ -91,12 +90,23 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             val languageResult = speechEngine?.setLanguage(Locale("ru", "RU"))
             ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA &&
                 languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+            if (ttsReady) {
+                // Prefer the best installed offline Russian voice. Never download or use a paid service.
+                val offlineRussianVoice = speechEngine?.voices
+                    ?.filter { it.locale.language == "ru" && !it.isNetworkConnectionRequired }
+                    ?.maxByOrNull { it.quality }
+                if (offlineRussianVoice != null) {
+                    speechEngine?.voice = offlineRussianVoice
+                }
+                speechEngine?.setSpeechRate(1.08f)
+                speechEngine?.setPitch(1.0f)
+            }
         }
     }
 
-    private fun speak(text: String) {
-        if (ttsReady) {
-            speechEngine?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply")
+    private fun speak(text: String, queueMode: Int = TextToSpeech.QUEUE_FLUSH) {
+        if (ttsReady && text.isNotBlank()) {
+            speechEngine?.speak(text, queueMode, null, "jarvis_reply_${System.nanoTime()}")
         }
     }
 
@@ -109,7 +119,7 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 }
 
 @Composable
-private fun JarvisScreen(onSpeak: (String) -> Unit) {
+private fun JarvisScreen(onSpeak: (String) -> Unit, onSpeakQueued: (String) -> Unit) {
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current.applicationContext
     val assistantEngine = remember { AssistantEngineFactory.create() }
@@ -121,7 +131,6 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
     var isWritingHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var isResponding by remember { mutableStateOf(false) }
-    var generationStatus by remember { mutableStateOf("") }
     val messages = remember {
         mutableStateListOf<ChatMessage>().apply {
             addAll(LocalChatHistory.load(context))
@@ -136,16 +145,6 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
         }
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(isResponding) {
-        if (isResponding) {
-            while (true) {
-                generationStatus = LlamaNative.generationStageMessage()
-                delay(350)
-            }
-        } else {
-            generationStatus = ""
-        }
-    }
     var exportStatus by remember { mutableStateOf("") }
 
     val modelPicker = rememberLauncherForActivityResult(
@@ -227,7 +226,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     scope.launch {
                         isResponding = true
                         try {
-                            handleQuestion(context, recognized, messages, assistantEngine, onSpeak)
+                            handleQuestion(context, recognized, messages, assistantEngine, onSpeak, onSpeakQueued)
                             modelStatus = assistantEngine.status()
                         } catch (_: Exception) {
                             messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
@@ -339,9 +338,6 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                     )
                 }
                 Text(modelStatus, color = JarvisMuted, style = MaterialTheme.typography.labelSmall)
-                if (isResponding && generationStatus.isNotBlank()) {
-                    Text(generationStatus, color = JarvisCyan, style = MaterialTheme.typography.labelSmall)
-                }
                 if (modelStatus.contains("локальная ИИ-модель загружена", ignoreCase = true)) {
                     Text(
                         "Модель уже сохранена в памяти приложения и активна. Кнопка выше нужна только для замены модели.",
@@ -419,7 +415,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                                 scope.launch {
                                     isResponding = true
                                     try {
-                                        handleQuestion(context, question, messages, assistantEngine, onSpeak)
+                                        handleQuestion(context, question, messages, assistantEngine, onSpeak, onSpeakQueued)
                                         modelStatus = assistantEngine.status()
                                     } catch (_: Exception) {
                                         messages.add(ChatMessage("Не удалось обработать запрос. Попробуй ещё раз.", false))
@@ -442,7 +438,7 @@ private fun JarvisScreen(onSpeak: (String) -> Unit) {
                 }
 
                 Text(
-                    "JARVIS 0.4.7  •  ЛОКАЛЬНЫЙ РЕЖИМ",
+                    "JARVIS 0.4.14  •  ЛОКАЛЬНЫЙ РЕЖИМ",
                     modifier = Modifier.fillMaxWidth(),
                     color = JarvisMuted,
                     style = MaterialTheme.typography.labelSmall
@@ -537,7 +533,8 @@ private suspend fun handleQuestion(
     question: String,
     messages: MutableList<ChatMessage>,
     assistantEngine: AssistantEngine,
-    onSpeak: (String) -> Unit
+    onSpeak: (String) -> Unit,
+    onSpeakQueued: (String) -> Unit
 ) {
     val normalized = question.lowercase(Locale.ROOT).trim()
     if (normalized in setOf("очистить историю", "очисти историю", "сбросить чат", "очисти чат")) {
@@ -605,7 +602,9 @@ private suspend fun handleQuestion(
     }
     val conversation = ConversationContext.limit(previousTurns)
     val assistantMessageIndex = messages.size
-    messages.add(ChatMessage("", false))
+    messages.add(ChatMessage("Жора готовит ответ…", false))
+    var speechStarted = false
+    var spokenCharacters = 0
     val answer = assistantEngine.respond(
         question,
         conversation,
@@ -613,9 +612,32 @@ private suspend fun handleQuestion(
         ZhoraPersonality.instruction(context)
     ) { partial ->
         messages[assistantMessageIndex] = ChatMessage(partial, false)
+        // Stream short word-safe chunks to TTS while the model continues generating.
+        // This keeps speech close to the text instead of waiting for full sentences.
+        val sentenceBoundary = partial.indexOfLast { it == '.' || it == '!' || it == '?' || it == '\n' }
+        val phraseBoundary = partial.indexOfLast { it.isWhitespace() }
+        val available = partial.length - spokenCharacters
+        val firstChunkReady = !speechStarted && available >= 8 && phraseBoundary >= spokenCharacters + 3
+        val nextChunkReady = speechStarted && available >= 16 && phraseBoundary >= spokenCharacters + 8
+        val chunkEnd = when {
+            sentenceBoundary >= spokenCharacters -> sentenceBoundary + 1
+            firstChunkReady || nextChunkReady -> phraseBoundary + 1
+            else -> spokenCharacters
+        }
+        if (chunkEnd > spokenCharacters) {
+            val chunk = partial.substring(spokenCharacters, chunkEnd).trim()
+            if (chunk.isNotBlank()) {
+                if (speechStarted) onSpeakQueued(chunk) else onSpeak(chunk)
+                speechStarted = true
+            }
+            spokenCharacters = chunkEnd
+        }
     }
     messages[assistantMessageIndex] = ChatMessage(answer, false)
-    onSpeak(answer)
+    val remainingSpeech = answer.drop(spokenCharacters).trim()
+    if (remainingSpeech.isNotBlank()) {
+        if (speechStarted) onSpeakQueued(remainingSpeech) else onSpeak(remainingSpeech)
+    }
 }
 
 private object LocalChatHistory {

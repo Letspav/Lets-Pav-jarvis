@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <mutex>
+#include <thread>
 #include <string>
 #include <vector>
 
@@ -13,18 +15,44 @@ namespace {
 constexpr char LOG_TAG[] = "JarvisLlama";
 constexpr uint32_t CONTEXT_LIMIT = 2048;
 constexpr uint32_t BATCH_LIMIT = 64;
-constexpr int THREAD_LIMIT = 2;
 
 std::mutex runtime_mutex;
 // Read independently from the UI thread; never wait for runtime_mutex.
 std::atomic<int> generation_stage{0};
 std::atomic<int> generation_tokens{0};
+std::atomic<int64_t> generation_deadline_ns{0};
 std::mutex partial_output_mutex;
 std::string partial_output;
 llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_initialized = false;
 std::string last_error = "Нет данных о последней генерации.";
+
+int64_t steady_clock_now_ns() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool generation_abort_callback(void *) {
+    const int64_t deadline = generation_deadline_ns.load(std::memory_order_relaxed);
+    return deadline > 0 && steady_clock_now_ns() >= deadline;
+}
+
+class GenerationDeadlineGuard {
+public:
+    explicit GenerationDeadlineGuard(const std::chrono::steady_clock::time_point & deadline) {
+        const int64_t deadline_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                deadline.time_since_epoch()).count();
+        generation_deadline_ns.store(deadline_ns, std::memory_order_relaxed);
+    }
+
+    ~GenerationDeadlineGuard() {
+        generation_deadline_ns.store(0, std::memory_order_relaxed);
+    }
+
+    GenerationDeadlineGuard(const GenerationDeadlineGuard &) = delete;
+    GenerationDeadlineGuard & operator=(const GenerationDeadlineGuard &) = delete;
+};
 
 size_t complete_utf8_prefix(const std::string & text) {
     if (text.empty()) return 0;
@@ -77,12 +105,14 @@ bool tokenize_prompt(const llama_vocab * vocab, const std::string & prompt, std:
     return true;
 }
 
-bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens) {
+bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens,
+        const std::chrono::steady_clock::time_point & deadline) {
     llama_batch_ext * batch = llama_batch_ext_init(ctx);
     if (batch == nullptr) return false;
 
     bool success = true;
     for (size_t offset = 0; offset < tokens.size() && success; offset += BATCH_LIMIT) {
+        if (std::chrono::steady_clock::now() >= deadline) { success = false; break; }
         llama_batch_ext_clear(batch);
         const size_t end = std::min(tokens.size(), offset + BATCH_LIMIT);
         for (size_t i = offset; i < end; ++i) {
@@ -95,8 +125,23 @@ bool process_prompt(llama_context * ctx, const std::vector<llama_token> & tokens
                 break;
             }
         }
+        const auto batch_started = std::chrono::steady_clock::now();
+        __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
+                "Prompt batch started: %zu-%zu of %zu tokens", offset + 1, end, tokens.size());
         if (success && llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
             success = false;
+        }
+        const auto batch_elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - batch_started).count();
+        if (success) {
+            generation_tokens.store(static_cast<int>(end), std::memory_order_relaxed);
+            __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
+                    "Prompt evaluation progress: %zu/%zu tokens; batch took %lld ms",
+                    end, tokens.size(), static_cast<long long>(batch_elapsed_ms));
+        } else {
+            __android_log_print(ANDROID_LOG_ERROR, LOG_TAG,
+                    "Prompt batch failed at %zu/%zu after %lld ms",
+                    offset, tokens.size(), static_cast<long long>(batch_elapsed_ms));
         }
     }
 
@@ -140,8 +185,16 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
     context_params.n_ctx = std::min(CONTEXT_LIMIT, trained_context);
     context_params.n_batch = BATCH_LIMIT;
     context_params.n_ubatch = BATCH_LIMIT;
-    context_params.n_threads = THREAD_LIMIT;
-    context_params.n_threads_batch = THREAD_LIMIT;
+    const unsigned int reported_threads = std::thread::hardware_concurrency();
+    // Allow a few more workers on modern mobile SoCs while avoiding the
+    // oversubscription and thermal cost of blindly using every logical CPU.
+    const int inference_threads = reported_threads == 0 ? 4 :
+            std::clamp(static_cast<int>(reported_threads), 2, 6);
+    context_params.n_threads = inference_threads;
+    context_params.n_threads_batch = inference_threads;
+    __android_log_print(ANDROID_LOG_INFO, LOG_TAG,
+            "CPU inference configured with %d threads (hardware concurrency: %u) and batch size %u",
+            inference_threads, reported_threads, BATCH_LIMIT);
 
     context = llama_init_from_model(model, context_params);
     if (context == nullptr) {
@@ -149,6 +202,7 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
         release_locked();
         return 3;
     }
+    llama_set_abort_callback(context, generation_abort_callback, nullptr);
 
     log_info("Model and low-memory context loaded.");
     return 0;
@@ -156,7 +210,8 @@ Java_ru_letspav_jarvis_LlamaNative_nativeLoadModel(JNIEnv * env, jobject, jstrin
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text, jint requested_tokens) {
+Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring prompt_text,
+        jint requested_tokens, jint timeout_ms) {
     generation_tokens.store(0, std::memory_order_relaxed);
     { std::lock_guard<std::mutex> output_lock(partial_output_mutex); partial_output.clear(); }
     generation_stage.store(1, std::memory_order_relaxed);
@@ -177,6 +232,10 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     env->ReleaseStringUTFChars(prompt_text, chars);
 
     std::lock_guard<std::mutex> lock(runtime_mutex);
+    const int32_t bounded_timeout_ms = std::clamp(timeout_ms, 1000, 300000);
+    const auto deadline = std::chrono::steady_clock::now() +
+            std::chrono::milliseconds(bounded_timeout_ms);
+    GenerationDeadlineGuard deadline_guard(deadline);
     if (model == nullptr || context == nullptr) {
         generation_stage.store(6, std::memory_order_relaxed);
         last_error = "Нативная модель или контекст не загружены.";
@@ -214,13 +273,22 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     llama_memory_clear(llama_get_memory(context), true);
     generation_stage.store(3, std::memory_order_relaxed);
-    if (!process_prompt(context, prompt_tokens)) {
-        generation_stage.store(6, std::memory_order_relaxed);
-        log_info("Prompt evaluation failed.");
-        last_error = "llama.cpp не смог обработать входной запрос (prompt evaluation).";
+    if (!process_prompt(context, prompt_tokens, deadline)) {
+        const bool timed_out = std::chrono::steady_clock::now() >= deadline;
+        generation_stage.store(timed_out ? 7 : 6, std::memory_order_relaxed);
+        log_info(timed_out ? "Prompt evaluation timed out." : "Prompt evaluation failed.");
+        last_error = timed_out
+                ? "Обработка входного текста превысила лимит 120 секунд. Обработано токенов: " +
+                        std::to_string(generation_tokens.load(std::memory_order_relaxed)) +
+                        " из " + std::to_string(prompt_tokens.size()) +
+                        ". Причина: медленная или зависшая CPU-обработка prompt в llama.cpp."
+                : "llama.cpp не смог обработать входной запрос (prompt evaluation).";
         return nullptr;
     }
 
+    // Prompt tokens and generated answer tokens are separate counters.
+    // Reset after prompt evaluation so the UI never reports context tokens as output.
+    generation_tokens.store(0, std::memory_order_relaxed);
     llama_sampler * sampler = llama_sampler_chain_init(llama_sampler_chain_default_params());
     if (sampler == nullptr) {
         generation_stage.store(6, std::memory_order_relaxed);
@@ -244,7 +312,9 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
     std::string output;
     bool success = true;
     generation_stage.store(4, std::memory_order_relaxed);
+    bool timed_out = false;
     for (int32_t generated = 0; generated < generation_limit; ++generated) {
+        if (std::chrono::steady_clock::now() >= deadline) { timed_out = true; break; }
         const llama_token token = llama_sampler_sample(sampler, context, -1);
         if (llama_vocab_is_eog(vocab, token)) break;
 
@@ -276,6 +346,12 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(JNIEnv * env, jobject, jstring
 
     llama_batch_ext_free(batch);
     llama_sampler_free(sampler);
+    timed_out = timed_out || std::chrono::steady_clock::now() >= deadline;
+    if (timed_out) {
+        generation_stage.store(7, std::memory_order_relaxed);
+        last_error = "Генерация превысила лимит времени 120 секунд. Нативный вызов остановлен по безопасной границе токена.";
+        return nullptr;
+    }
     if (!success || output.empty()) {
         generation_stage.store(6, std::memory_order_relaxed);
         last_error = !success ? "Ошибка декодирования токена во время генерации." :
