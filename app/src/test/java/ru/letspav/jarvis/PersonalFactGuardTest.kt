@@ -57,6 +57,45 @@ class PersonalFactGuardTest {
     }
 
     @Test
+    fun assistantNameIsAnsweredImmediatelyAndDeterministically() {
+        val prompts = listOf("Как тебя зовут?", "Как тебя называть?", "Твоё имя?")
+        prompts.forEach { prompt ->
+            val answer = LocalCommandProcessor.capabilitiesReply(prompt)
+            assertTrue("Expected a fast identity answer for: $prompt", answer?.contains("Меня зовут Жора") == true)
+        }
+    }
+
+    @Test
+    fun rememberCommandAcceptsCommaColonAndSpaceSeparators() {
+        val commands = listOf(
+            "Запомни, меня зовут Павел" to "меня зовут Павел",
+            "Запомни: меня зовут Павел" to "меня зовут Павел",
+            "Запомни меня зовут Павел" to "меня зовут Павел"
+        )
+        commands.forEach { (command, expected) ->
+            assertTrue(
+                "Remember command should be parsed: $command",
+                LocalCommandProcessor.rememberFactFromCommand(command) == expected
+            )
+        }
+        assertTrue(LocalCommandProcessor.rememberFactFromCommand("запомнить меня зовут Павел") == null)
+        assertTrue(LocalCommandProcessor.rememberFactFromCommand("запомни") == null)
+    }
+
+    @Test
+    fun savedUserNameIsReturnedInsteadOfGenericRefusal() {
+        val memory = listOf("меня зовут Павел")
+        val answer = LocalCommandProcessor.capabilitiesReply("Как меня зовут?", memory)
+        assertTrue(answer?.contains("Тебя зовут Павел") == true)
+    }
+
+    @Test
+    fun userNameIsNotGuessedWhenNoSavedFactExists() {
+        val answer = LocalCommandProcessor.capabilitiesReply("Как меня зовут?")
+        assertTrue(answer?.contains("не знаю") == true)
+    }
+
+    @Test
     fun creatorQuestionDoesNotInvokeModel() {
         val answer = LocalCommandProcessor.capabilitiesReply("Кто тебя создал?")
         assertTrue(!answer.isNullOrBlank())

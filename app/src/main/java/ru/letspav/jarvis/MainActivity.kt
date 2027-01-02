@@ -560,6 +560,10 @@ private suspend fun handleQuestion(
     onSpeakQueued: (String) -> Unit
 ) {
     val normalized = question.lowercase(Locale.ROOT).trim()
+    val trimmed = question.trim()
+    val normalizedCommand = trimmed.lowercase(Locale.ROOT)
+        .replace(Regex("[!?.,]+$"), "")
+        .replace(Regex("\\s+"), " ")
     if (normalized in setOf("очистить историю", "очисти историю", "сбросить чат", "очисти чат")) {
         messages.clear()
         val answer = "История диалога очищена. Начинаем с чистого листа."
@@ -568,11 +572,9 @@ private suspend fun handleQuestion(
         return
     }
 
-    val trimmed = question.trim()
-    val normalizedCommand = trimmed.lowercase(Locale.ROOT)
-
-    if ((normalizedCommand.startsWith("запомни ") || normalizedCommand.startsWith("запомни:"))) {
-        val fact = trimmed.removePrefix(trimmed.take(7)).trim().trimStart(':').trim().trimEnd('.', '!')
+    val factToRemember = LocalCommandProcessor.rememberFactFromCommand(question)
+    if (factToRemember != null) {
+        val fact = factToRemember
         val answer = if (fact.isNotBlank() && LocalAssistantMemory.remember(context, fact)) {
             "Запомнил и сохранил на этом телефоне: $fact"
         } else {
@@ -623,7 +625,7 @@ private suspend fun handleQuestion(
             content = message.text
         )
     }
-    val conversation = ConversationContext.limit(previousTurns)
+    val conversation = ConversationContext.limit(previousTurns, maxTurns = 6, maxCharacters = 2000)
     val assistantMessageIndex = messages.size
     messages.add(ChatMessage("Жора готовит ответ…", false))
     var latestStreamedText = ""

@@ -35,7 +35,9 @@ internal object LocalAssistantMemory {
         val facts = load(context).toMutableList()
         if (facts.any { it.equals(cleaned, ignoreCase = true) }) return true
         facts.add(cleaned)
-        return save(context, facts.takeLast(MAX_FACTS))
+        val saved = save(context, facts.takeLast(MAX_FACTS))
+        // Confirm the synchronous preference write is readable before reporting success.
+        return saved && load(context).any { it.equals(cleaned, ignoreCase = true) }
     }
 
     @Synchronized
