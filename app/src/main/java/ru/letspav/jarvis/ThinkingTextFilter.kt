@@ -1,50 +1,43 @@
 package ru.letspav.jarvis
 
 /**
- * Removes Qwen-style private reasoning blocks before text reaches the chat UI
- * or text-to-speech. Input is cumulative, so incomplete tags at the end are
- * held back until the next streamed update completes them.
+ * Removes private reasoning markup before text reaches the UI or text-to-speech.
+ * Handles literal and HTML-escaped tags, optional whitespace and streamed partial tags.
  */
 internal object ThinkingTextFilter {
-    private const val OPEN_TAG = "<think>"
-    private const val CLOSE_TAG = "</think>"
+    private val tagPattern = Regex("(?i)<\\s*(/?)\\s*think\\s*>")
+    private val incompleteOpenTag = Regex("(?i)<\\s*t(?:h(?:i(?:n(?:k)?)?)?)?\\s*")
 
     fun clean(text: String): String {
-        val visible = StringBuilder()
-        var index = 0
+        val normalized = text
+            .replace("&lt;", "<", ignoreCase = true)
+            .replace("&gt;", ">", ignoreCase = true)
+            .replace("&#60;", "<", ignoreCase = true)
+            .replace("&#62;", ">", ignoreCase = true)
+
+        val output = StringBuilder()
+        val matcher = tagPattern.toPattern().matcher(normalized)
+        var cursor = 0
         var insideThinking = false
 
-        while (index < text.length) {
-            if (insideThinking) {
-                val closingTag = text.indexOf(CLOSE_TAG, index, ignoreCase = true)
-                if (closingTag < 0) return visible.toString()
-                index = closingTag + CLOSE_TAG.length
+        while (matcher.find()) {
+            if (!insideThinking) {
+                output.append(normalized.substring(cursor, matcher.start()))
+                if (matcher.group(1).isNullOrEmpty()) insideThinking = true
+            } else if (!matcher.group(1).isNullOrEmpty()) {
                 insideThinking = false
-                continue
             }
-
-            if (text.regionMatches(index, OPEN_TAG, 0, OPEN_TAG.length, ignoreCase = true)) {
-                index += OPEN_TAG.length
-                insideThinking = true
-                continue
-            }
-
-            if (text.regionMatches(index, CLOSE_TAG, 0, CLOSE_TAG.length, ignoreCase = true)) {
-                index += CLOSE_TAG.length
-                continue
-            }
-
-            val remaining = text.substring(index)
-            if (OPEN_TAG.startsWith(remaining, ignoreCase = true) ||
-                CLOSE_TAG.startsWith(remaining, ignoreCase = true)
-            ) {
-                break
-            }
-
-            visible.append(text[index])
-            index++
+            cursor = matcher.end()
         }
 
-        return visible.toString()
+        if (!insideThinking) {
+            var tail = normalized.substring(cursor)
+            val incomplete = incompleteOpenTag.find(tail)
+            if (incomplete != null && incomplete.range.last == tail.lastIndex) {
+                tail = tail.substring(0, incomplete.range.first)
+            }
+            output.append(tail)
+        }
+        return output.toString()
     }
 }
