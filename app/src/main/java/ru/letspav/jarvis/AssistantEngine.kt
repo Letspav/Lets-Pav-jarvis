@@ -145,7 +145,7 @@ internal class LocalAssistantEngine : AssistantEngine {
                 status = "Локальная ИИ-модель загружена, но запрос слишком длинный."
                 return "Не удалось подготовить запрос: $detail"
             }
-            val generated = LlamaNative.generate(prompt, 40, onPartial)?.trim()
+            val generated = LlamaNative.generate(prompt, 32, onPartial)?.trim()
             if (!generated.isNullOrBlank()) return generated
             val detail = LlamaNative.generationError()?.takeIf { it.isNotBlank() }
                 ?: "Нативный движок не передал подробности ошибки."
