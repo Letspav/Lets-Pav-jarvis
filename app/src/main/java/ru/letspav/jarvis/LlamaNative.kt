@@ -52,7 +52,7 @@ internal object LlamaNative {
     ): String? = kotlinx.coroutines.coroutineScope {
         if (!loadLibraryIfAvailable()) return@coroutineScope null
         val generation = async(Dispatchers.IO) {
-            runCatching { nativeGenerate(prompt, maxTokens, timeoutMs.coerceIn(10_000, 20_000)) }.getOrNull()
+            runCatching { nativeGenerate(prompt, maxTokens, timeoutMs.coerceIn(10_000, 30_000)) }.getOrNull()
         }
         var lastText = ""
         var lastVisibleText = ""
