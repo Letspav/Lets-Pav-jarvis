@@ -214,10 +214,37 @@ Java_ru_letspav_jarvis_LlamaNative_nativeGenerate(
     const int32_t ctx_limit = static_cast<int32_t>(llama_n_ctx(context));
     if (ctx_limit <= 1) return env->NewStringUTF("");
 
+    // Use the model's embedded chat template rather than feeding raw user text.
+    // If the GGUF has no usable template, fail closed instead of producing
+    // malformed or misleading assistant output.
+    const char * chat_template = llama_model_chat_template(model, nullptr);
+    if (chat_template == nullptr) return env->NewStringUTF("");
+
+    const llama_chat_message message = {"user", input.c_str()};
+    if (input.size() > (static_cast<size_t>(std::numeric_limits<int32_t>::max()) - 256) / 2) {
+        return env->NewStringUTF("");
+    }
+    std::vector<char> formatted_prompt(input.size() * 2 + 256);
+    int32_t formatted_size = llama_chat_apply_template(
+            chat_template, &message, 1, true,
+            formatted_prompt.data(), static_cast<int32_t>(formatted_prompt.size()));
+    if (formatted_size < 0) return env->NewStringUTF("");
+    if (static_cast<size_t>(formatted_size) >= formatted_prompt.size()) {
+        formatted_prompt.resize(static_cast<size_t>(formatted_size) + 1);
+        formatted_size = llama_chat_apply_template(
+                chat_template, &message, 1, true,
+                formatted_prompt.data(), static_cast<int32_t>(formatted_prompt.size()));
+    }
+    if (formatted_size <= 0 ||
+        static_cast<size_t>(formatted_size) >= formatted_prompt.size()) {
+        return env->NewStringUTF("");
+    }
+    const std::string formatted_text(formatted_prompt.data(), static_cast<size_t>(formatted_size));
+
     const size_t token_buffer_limit = static_cast<size_t>(ctx_limit) + 16;
-    std::vector<llama_token> tokens(std::min(input.size() + 16, token_buffer_limit));
+    std::vector<llama_token> tokens(std::min(formatted_text.size() + 16, token_buffer_limit));
     int32_t token_count = llama_tokenize(
-            vocab, input.c_str(), static_cast<int32_t>(input.size()),
+            vocab, formatted_text.c_str(), static_cast<int32_t>(formatted_text.size()),
             tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     if (token_count < 0) {
         const size_t required_tokens = static_cast<size_t>(-token_count);
