@@ -33,7 +33,14 @@ internal object LocalCommandProcessor {
         val asksAboutAssistantResidence =
             Regex("""\bты\b.*\b(живешь|живёшь|находишься)\b|\b(живешь|живёшь|находишься)\b.*\bты\b""")
                 .containsMatchIn(normalized) ||
-                normalized in setOf("где живешь", "где живёшь", "твой адрес")
+                Regex(
+                    """\b(откуда ты|ты откуда|из какого ты города|ты из какого города)\b"""
+                ).containsMatchIn(normalized) ||
+                normalized in setOf(
+                    "где живешь", "где живёшь", "твой адрес",
+                    "ты откуда", "откуда ты", "из какого ты города",
+                    "ты из какого города", "где ты живешь", "где ты живёшь"
+                )
         val asksAboutAssistantAgeOrPassport =
             Regex("""(сколько|какой).*тебе.*лет|тебе.*лет""").containsMatchIn(normalized) ||
                 normalized in setOf(
@@ -46,7 +53,10 @@ internal object LocalCommandProcessor {
             ).containsMatchIn(normalized) ||
                 Regex("""\b(ты\s+родился\s+в\s+\d{4}|тебе\s+\d+\s+лет)\b""")
                     .containsMatchIn(normalized)
-        if (asksAboutAssistantResidence || asksAboutAssistantAgeOrPassport || asksAboutAssistantBiography) {
+        if (asksAboutAssistantResidence) {
+            return "Я Жора, локальный помощник в LET'S PAV JARVIS. Работаю прямо на этом телефоне, поэтому у меня нет человеческого города или места рождения."
+        }
+        if (asksAboutAssistantAgeOrPassport || asksAboutAssistantBiography) {
             return "Я программа, у меня нет человеческой биографии. Так что вопрос забавный, но немного глупый. Давай лучше о чём-нибудь полезном."
         }
 
