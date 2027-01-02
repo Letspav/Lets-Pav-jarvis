@@ -11,20 +11,12 @@ android {
     compileSdk = 35
     ndkVersion = "29.0.13113456"
 
-    buildTypes {
-        getByName("debug") {
-            // Isolated install target: never replaces the user's working app or earlier preview.
-            applicationIdSuffix = ".preview14j"
-            versionNameSuffix = "-preview-j"
-        }
-    }
-
     defaultConfig {
         applicationId = "ru.letspav.jarvis"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.4.14"
+        versionCode = 27
+        versionName = "0.4.15"
 
         ndk {
             abiFilters += "arm64-v8a"
