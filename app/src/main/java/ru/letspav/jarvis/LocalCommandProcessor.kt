@@ -55,15 +55,15 @@ internal object LocalCommandProcessor {
         conversation: List<ConversationTurn>
     ): String? {
         val normalized = question.lowercase(Locale.ROOT).trim()
-            .replace(Regex("""^(?:а\\s+)?(?:теперь\\s+)?"""), "")
+            .replace(Regex("""^(?:а\s+)?(?:теперь\s+)?"""), "")
         val command = Regex(
-            """^(раздели|разделить|дели|делить|умножь|умножить|прибавь|прибавить|плюс|вычти|вычесть|минус)\\s+(?:на\\s+)?(.+)$"""
+            """^(раздели|разделить|дели|делить|умножь|умножить|прибавь|прибавить|плюс|вычти|вычесть|минус)\s+(?:на\s+)?(.+)$"""
         ).matchEntire(normalized) ?: return null
 
         val previousResult = conversation.asReversed()
             .firstOrNull { it.role == ConversationRole.ASSISTANT }
             ?.content
-            ?.let { Regex("""Получилось:\\s*(-?\\d+(?:[.,]\\d+)?)""", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1) }
+            ?.let { Regex("""Получилось:\s*(-?\d+(?:[.,]\d+)?)""", RegexOption.IGNORE_CASE).find(it)?.groupValues?.get(1) }
             ?: return null
 
         val operator = when (command.groupValues[1]) {
@@ -74,7 +74,7 @@ internal object LocalCommandProcessor {
             else -> return null
         }
         val operand = command.groupValues[2]
-            .replace(Regex("""^на\\s+"""), "")
+            .replace(Regex("""^на\s+"""), "")
             .replace(Regex("""^ноль$"""), "0")
             .replace(Regex("""^один$"""), "1")
             .replace(Regex("""^два$"""), "2")
