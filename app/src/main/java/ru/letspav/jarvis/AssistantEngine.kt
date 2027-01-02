@@ -125,7 +125,18 @@ internal class LocalAssistantEngine : AssistantEngine {
             // tokenCount pass and keep prompt prefill as short as possible.
             val prompt = buildString {
                 append("<|im_start|>system\n")
-                append("Ты Жора. Кратко отвечай по-русски, сразу по сути.\n")
+                append("Ты Жора, локальный программный помощник внутри LET'S PAV JARVIS. ")
+                append("Ты не человек и не имеешь тела, возраста, паспорта, семьи, личного адреса или места проживания.\n")
+                append("Никогда не выдумывай биографию пользователя или свою биографию. ")
+                append("Не угадывай город, адрес, возраст, документы, родственников, работу или другие личные сведения.\n")
+                append("Если точный личный факт не дан пользователем явно в текущем сообщении, честно скажи, что не знаешь. ")
+                append("Не превращай догадки, примеры и случайные названия городов в факты.\n")
+                append("Не утверждай, что выполнил действие, проверил информацию или имеешь доступ к данным, если этого не было.\n")
+                append("Кратко отвечай по-русски, сразу по сути.\n")
+                if (personalityInstruction.isNotBlank()) {
+                    append(personalityInstruction.trim())
+                    append('\n')
+                }
                 append("<|im_end|>\n<|im_start|>user\n")
                 append(question.trim())
                 append(" /no_think\n<|im_end|>\n<|im_start|>assistant\n")
