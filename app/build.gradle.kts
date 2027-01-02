@@ -14,8 +14,8 @@ android {
     buildTypes {
         getByName("debug") {
             // Isolated install target: never replaces the user's working app or earlier preview.
-            applicationIdSuffix = ".preview14d"
-            versionNameSuffix = "-preview-d"
+            applicationIdSuffix = ".preview14e"
+            versionNameSuffix = "-preview-e"
         }
     }
 
@@ -23,7 +23,7 @@ android {
         applicationId = "ru.letspav.jarvis"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
+        versionCode = 21
         versionName = "0.4.14"
 
         ndk {
