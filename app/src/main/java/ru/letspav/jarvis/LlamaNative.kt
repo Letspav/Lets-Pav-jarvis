@@ -47,6 +47,16 @@ internal object LlamaNative {
             runCatching { nativeGenerate(prompt, maxTokens) }.getOrNull()
         }
 
+    suspend fun contextSize(): Int? = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext null
+        runCatching { nativeContextSize().takeIf { it > 0 } }.getOrNull()
+    }
+
+    suspend fun tokenCount(prompt: String): Int? = withContext(Dispatchers.IO) {
+        if (!loadLibraryIfAvailable()) return@withContext null
+        runCatching { nativeTokenCount(prompt).takeIf { it >= 0 } }.getOrNull()
+    }
+
     suspend fun generationError(): String? = withContext(Dispatchers.IO) {
         if (!loadLibraryIfAvailable()) return@withContext availabilityMessage()
         runCatching { nativeLastError() }.getOrNull()
@@ -64,6 +74,10 @@ internal object LlamaNative {
     external fun nativeGenerate(prompt: String, maxTokens: Int): String?
 
     external fun nativeLastError(): String
+
+    external fun nativeContextSize(): Int
+
+    external fun nativeTokenCount(prompt: String): Int
 
     external fun nativeUnloadModel()
 }
