@@ -45,9 +45,6 @@ internal class StreamingSpeechChunker {
 
         val chunk = snapshot.substring(emittedLength, boundary).trim()
         emittedLength = boundary
-        while (emittedLength < snapshot.length && snapshot[emittedLength].isWhitespace()) {
-            emittedLength++
-        }
         return chunk.takeIf { it.isNotBlank() }
     }
 
@@ -63,8 +60,8 @@ internal class StreamingSpeechChunker {
     }
 
     private companion object {
-        const val MIN_CLAUSE_CHARS = 30
-        const val MIN_CHUNK_CHARS = 52
-        const val MAX_CHUNK_CHARS = 68
+        const val MIN_CLAUSE_CHARS = 24
+        const val MIN_CHUNK_CHARS = 24
+        const val MAX_CHUNK_CHARS = 40
     }
 }
